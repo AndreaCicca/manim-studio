@@ -1024,10 +1024,10 @@ TEMPLATES: dict[str, tuple[str, object]] = {
     "geometry": ("Geometry Showcase", create_geometry_showcase_template),
 }
 
-SHOWCASE_SCRIPTS: dict[str, tuple[str, str]] = {
-    "fourier_epicycles": ("Fourier Epicycles (Heart DFT)", "fourier_epicycles_heart.py"),
-    "unit_circle": ("Unit Circle → Sine Wave (3B1B)", "unit_circle_sine_wave.py"),
-    "linear_transform": ("Linear Transformation Grid", "linear_transformation_grid.py"),
-    "riemann_sum": ("Riemann Sum Convergence", "riemann_integral_convergence.py"),
-    "lorenz_3d": ("Lorenz Strange Attractor (3D)", "lorenz_butterfly_3d.py"),
+SHOWCASE_EXAMPLES: dict[str, tuple[str, str]] = {
+    "fourier_epicycles": ("Fourier Epicycles (Heart DFT)", "fourier_epicycles_heart.mstudio.json"),
+    "unit_circle": ("Unit Circle → Sine Wave (3B1B)", "unit_circle_sine_wave.mstudio.json"),
+    "linear_transform": ("Linear Transformation Grid", "linear_transformation_grid.mstudio.json"),
+    "riemann_sum": ("Riemann Sum Convergence", "riemann_integral_convergence.mstudio.json"),
+    "lorenz": ("Lorenz Strange Attractor", "lorenz_butterfly.mstudio.json"),
 }

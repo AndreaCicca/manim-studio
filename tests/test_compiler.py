@@ -42,11 +42,11 @@ from manim_studio.compiler import (
     list_scenes_in_source,
 )
 from manim_studio.models.project import Project
-from manim_studio.models.templates import create_demo_project
+from manim_studio.models.templates import SHOWCASE_EXAMPLES, create_demo_project
 from manim_studio.ui.main_window import MainWindow
 from manim_studio.ui.theme import DARK_STYLESHEET, load_app_fonts
 
-SHOWCASES_DIR = Path(__file__).resolve().parents[1] / "examples" / "showcases"
+EXAMPLES_DIR = Path(__file__).resolve().parents[1] / "examples"
 
 
 @pytest.fixture(scope="module")
@@ -176,31 +176,29 @@ class Complex2D(Scene):
 
 
 def test_compile_rejects_threed_scene() -> None:
-    lorenz = SHOWCASES_DIR / "lorenz_butterfly_3d.py"
-    scenes = list_scenes_in_source(lorenz.read_text(encoding="utf-8"))
+    src_3d = """
+from manim import *
+
+class LorenzButterfly3D(ThreeDScene):
+    def construct(self):
+        self.add(ThreeDAxes())
+"""
+    scenes = list_scenes_in_source(src_3d)
     assert ("LorenzButterfly3D", True) in scenes
-    res = compile_manim_file(lorenz)
+    res = compile_manim_code(src_3d)
     assert not res.ok
     assert any("ThreeDScene" in d.message for d in res.diagnostics)
 
 
-def test_compile_2d_showcases_and_render_in_worker() -> None:
-    targets = [
-        "linear_transformation_grid.py",
-        "riemann_integral_convergence.py",
-        "fourier_epicycles_heart.py",
-        "unit_circle_sine_wave.py",
-    ]
+def test_compiled_showcase_jsons_render_in_worker() -> None:
     render_jobs: list[tuple[str, Project, float]] = []
-    for fname in targets:
-        res = compile_manim_file(SHOWCASES_DIR / fname)
-        assert res.ok and res.project is not None, f"{fname} failed: {res.diagnostics}"
-        assert len(res.project.objects) >= 2, f"{fname} produced too few objects"
-        assert len(res.project.clips) >= 2, f"{fname} produced too few clips"
-        # Ensure regenerated code parses cleanly
-        ast.parse(generate_manim_code(res.project))
-        mid_t = round(res.project.settings.duration * 0.55, 2)
-        render_jobs.append((fname, res.project, mid_t))
+    for _key, (_label, fname) in SHOWCASE_EXAMPLES.items():
+        proj = Project.load(EXAMPLES_DIR / fname)
+        assert len(proj.objects) >= 5, f"{fname} has too few objects"
+        assert len(proj.clips) >= 5, f"{fname} has too few clips"
+        ast.parse(generate_manim_code(proj))
+        mid_t = round(proj.settings.duration * 0.55, 2)
+        render_jobs.append((fname, proj, mid_t))
 
     _render_via_worker(render_jobs)
 
@@ -218,17 +216,26 @@ def test_roundtrip_demo_codegen_compile() -> None:
 def test_mainwindow_compile_code_to_editor(qapp) -> None:
     win = MainWindow(start_worker=False)
     try:
-        src = (SHOWCASES_DIR / "linear_transformation_grid.py").read_text(encoding="utf-8")
+        src = """
+from manim import *
+
+class GridScene(Scene):
+    def construct(self):
+        plane = NumberPlane(x_range=[-4, 4, 1], y_range=[-2, 2, 1])
+        sq = Square(side_length=1.0, color=YELLOW)
+        self.play(Create(plane), FadeIn(sq))
+        self.play(plane.animate.apply_matrix([[1, 1], [0, 1]]), sq.animate.shift(RIGHT))
+"""
         ok = win.compile_code_to_editor(src, project_name="Linear Grid Compiled")
         assert ok is True
         assert win.code_editor.mode() == "visual"
-        assert len(win.project.objects) >= 4
+        assert len(win.project.objects) >= 2
         assert len(win.project.clips) >= 4
         assert "NumberPlane(" in win.code_editor.code()
 
         # 3D scene should return False gracefully without wiping current project
         prev_objs = len(win.project.objects)
-        src_3d = (SHOWCASES_DIR / "lorenz_butterfly_3d.py").read_text(encoding="utf-8")
+        src_3d = "from manim import *\nclass Demo3D(ThreeDScene):\n    def construct(self):\n        self.add(ThreeDAxes())\n"
         assert win.compile_code_to_editor(src_3d) is False
         assert len(win.project.objects) == prev_objs
     finally:

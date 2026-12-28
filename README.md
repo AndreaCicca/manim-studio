@@ -27,30 +27,31 @@ Oppure tramite `File → Open Example Project…` / `File → New from Template`
 
 ## Compilatore Manim 2D → Editor
 
-Trasforma script Manim CE 2D (`Scene`) in progetti editabili `.mstudio.json` (con oggetti sbloccati, tracce, clip e keyframe su timeline) eseguendo la scena in modalità dry-run strumentata.
+Trasforma qualsiasi script Manim CE 2D (`Scene`) in un progetto editabile `.mstudio.json` (con oggetti sbloccati, tracce, clip e keyframe su timeline) eseguendo la scena in modalità dry-run strumentata.
 
 - **Dalla UI**: `File → Compile Manim 2D Script (.py) to Editor…` (`Ctrl+Shift+I`) oppure pulsante **`⇄ To Editor`** nella barra del `Code IDE`.
 - **Da CLI**:
   ```bash
-  .venv/bin/manim-compile examples/showcases/linear_transformation_grid.py -o linear.mstudio.json
+  .venv/bin/manim-compile my_scene.py -o my_scene.mstudio.json
   ```
 - Supporta: primitive 2D native (`Circle`, `Square`, `Rectangle`, `RoundedRectangle`, `Polygon`, `RegularPolygon`, `Star`, `Triangle`, `Annulus`, `Arc`, `Dot`, `Line`, `DashedLine`, `Arrow`, `Vector`, `Axes`, `NumberPlane`, `Text`, `MathTex`), fallback lossless `bezier_path` per qualsiasi `VMobject`/`ParametricFunction`/`TracedPath`, `VGroup` annidati, `AnimationGroup`/`LaggedStart`/`Succession`, `Transform`/`ReplacementTransform`, `.animate.*` (`move_to`, `shift`, `scale`, `rotate`, `set_color`, `set_opacity`, `apply_matrix`, `next_to`, `to_corner`), e baking di `ValueTracker` + `TracedPath`. Le scene `ThreeDScene` restano in modalità `Custom IDE`.
 
-## Showcase Examples — stile 3Blue1Brown / Manim Gallery (`examples/showcases/`)
+## Esempi pronti (solo `.mstudio.json` in `examples/`)
 
-Apribili in un click da `File → Showcase Examples (3B1B / Gallery)` oppure da terminale:
+Tutti gli esempi sono compilati come progetti visuali editabili **`.mstudio.json`**, apribili da `File → Showcase Examples (3B1B / Gallery)`, `File → Open Example Project…` oppure:
 
 ```bash
-./run.sh examples/showcases/fourier_epicycles_heart.py
+./run.sh examples/linear_transformation_grid.mstudio.json
 ```
 
-- **`fourier_epicycles_heart.py`**: epicicli di Fourier (15 armoniche via DFT reale) con `ValueTracker` + `TracedPath` che tracciano una curva a cuore.
-- **`unit_circle_sine_wave.py`**: circonferenza goniometrica che proietta in tempo reale `sin(θ)` e `cos(θ)` con linea tratteggiata sincronizzata e HUD live.
-- **`linear_transformation_grid.py`**: trasformazioni lineari di `NumberPlane` (shear, rotazione+stretch e inversa) con quadrato unitario, vettori base `î`/`ĵ` e determinante live.
-- **`riemann_integral_convergence.py`**: convergenza delle somme di Riemann con `ReplacementTransform` (`dx = 1.0 → 0.0625`) fino all'area esatta.
-- **`lorenz_butterfly_3d.py`**: attrattore strano di Lorenz in 3D (`ThreeDScene`) con 3 traiettorie caotiche integrate con RK4 e camera rotante.
+**Showcase compilati (stile 3Blue1Brown / Manim Gallery):**
+- **`fourier_epicycles_heart.mstudio.json`** (9.7s): epicicli di Fourier (15 armoniche via DFT) con curva tracciata a cuore.
+- **`unit_circle_sine_wave.mstudio.json`** (9.2s): circonferenza goniometrica proiettata su `sin(θ)` / `cos(θ)`.
+- **`linear_transformation_grid.mstudio.json`** (10.0s): trasformazioni lineari di `NumberPlane` (shear, rotazione+stretch, inversa) con vettori base `î`/`ĵ`.
+- **`riemann_integral_convergence.mstudio.json`** (10.8s): convergenza delle somme di Riemann fino all'area esatta.
+- **`lorenz_butterfly.mstudio.json`** (8.6s): attrattore strano di Lorenz (proiezione isometrica 2D delle 3 traiettorie RK4).
 
-## Progetti visuali di esempio (`examples/`)
+**Altri progetti visuali:**
 
 - **`fourier_harmonic_synthesis.mstudio.json`** (14s): sintesi di un'onda quadra tramite armoniche dispari di Fourier, legenda e focus sul fenomeno di Gibbs.
 - **`solar_orbital_mechanics.mstudio.json`** (14s): orbita di trasferimento di Hohmann Terra → Marte con vettori velocità/gravità, accensione e cattura orbitale.

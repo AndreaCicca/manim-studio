@@ -47,7 +47,7 @@ from manim_studio.models.project import (
     SceneObject,
     new_id,
 )
-from manim_studio.models.templates import SHOWCASE_SCRIPTS, TEMPLATES, create_empty_project
+from manim_studio.models.templates import SHOWCASE_EXAMPLES, TEMPLATES, create_empty_project
 from manim_studio.ui.canvas_widget import CanvasWidget
 from manim_studio.ui.code_editor_widget import CodeEditorWidget
 from manim_studio.ui.console_widget import ConsoleWidget
@@ -229,11 +229,11 @@ class MainWindow(QMainWindow):
         m_file.addAction(act_new_empty)
 
         m_showcase = m_file.addMenu("Showcase Examples (3B1B / Gallery)")
-        showcases_dir = Path(__file__).resolve().parents[2] / "examples" / "showcases"
-        for key, (label, filename) in SHOWCASE_SCRIPTS.items():
+        examples_dir = Path(__file__).resolve().parents[2] / "examples"
+        for key, (label, filename) in SHOWCASE_EXAMPLES.items():
             act = m_showcase.addAction(label)
-            sp = showcases_dir / filename
-            act.triggered.connect(lambda _c=False, path=sp: self.load_showcase(path, auto_render=True))
+            ep = examples_dir / filename
+            act.triggered.connect(lambda _c=False, path=ep: self.open_project_file(path))
 
         m_new = m_file.addMenu("New from Template")
         for key, (label, _fn) in TEMPLATES.items():
@@ -852,12 +852,10 @@ class MainWindow(QMainWindow):
         self._open_project_dialog("")
 
     def compile_file_to_editor(self) -> None:
-        examples_dir = Path(__file__).resolve().parents[2] / "examples" / "showcases"
-        start_dir = str(examples_dir) if examples_dir.exists() else ""
         path, _ = QFileDialog.getOpenFileName(
             self,
             "Compile Manim 2D Script to Editor",
-            start_dir,
+            "",
             "Python Manim Script (*.py)",
         )
         if not path:
@@ -952,22 +950,20 @@ class MainWindow(QMainWindow):
         if auto_render:
             self.run_custom_code(code)
 
-    def _open_project_dialog(self, start_dir: str) -> None:
-        path, _ = QFileDialog.getOpenFileName(
-            self,
-            "Open ManimStudio Project or Script",
-            start_dir,
-            "ManimStudio / Python (*.mstudio.json *.json *.py)",
-        )
-        if not path:
+    def open_project_file(self, path: str | Path) -> None:
+        p = Path(path)
+        if not p.exists():
+            QMessageBox.warning(self, "Project Not Found", f"File not found:\n{p}")
             return
-        if path.endswith(".py"):
-            self.load_showcase(path, auto_render=True)
+        if p.suffix == ".py":
+            self.load_showcase(p, auto_render=True)
             return
         try:
-            self.project = Project.load(path)
-            self.project_path = Path(path)
+            self.project = Project.load(p)
+            self.project_path = p
             self.undo_stack.clear()
+            self._custom_frames = []
+            self._custom_mode = False
             self.current_time = 0.0
             self.selected_obj_id = self.project.objects[0].id if self.project.objects else None
             self.selected_clip_id = None
@@ -982,9 +978,21 @@ class MainWindow(QMainWindow):
             else:
                 self.code_editor.set_mode("visual", emit=True)
                 self._refresh_all(rerender=True)
-            self.statusBar().showMessage(f"Opened {path}", 4000)
+                self.timeline.fit_timeline()
+            self.statusBar().showMessage(f"Opened {p}", 4000)
         except Exception as exc:
             QMessageBox.critical(self, "Open Error", f"Could not load project:\n{exc}")
+
+    def _open_project_dialog(self, start_dir: str) -> None:
+        path, _ = QFileDialog.getOpenFileName(
+            self,
+            "Open ManimStudio Project or Script",
+            start_dir,
+            "ManimStudio / Python (*.mstudio.json *.json *.py)",
+        )
+        if not path:
+            return
+        self.open_project_file(path)
 
     def save_project(self) -> None:
         if self.project_path is None:

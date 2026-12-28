@@ -131,12 +131,16 @@ def test_mainwindow_starts_empty_by_default(qapp) -> None:
         win.close()
 
 
-def test_mainwindow_loads_showcase_py_script(qapp) -> None:
-    sc_path = EXAMPLES_DIR / "showcases" / "fourier_epicycles_heart.py"
+def test_mainwindow_loads_showcase_py_script(qapp, tmp_path: Path) -> None:
+    sc_path = tmp_path / "custom_scene.py"
+    sc_path.write_text(
+        "from manim import *\nclass CustomSample(Scene):\n    def construct(self):\n        self.play(Create(Circle()))\n",
+        encoding="utf-8",
+    )
     win = MainWindow(start_worker=False, project_path=sc_path)
     try:
         assert win.code_editor.mode() == "custom"
-        assert "FourierEpicyclesHeart" in win.code_editor.code()
+        assert "CustomSample" in win.code_editor.code()
         assert win.project.mode == "custom"
         assert win.right_tabs.currentWidget() is win.code_editor
     finally:

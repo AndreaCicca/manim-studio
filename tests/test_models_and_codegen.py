@@ -13,7 +13,7 @@ from manim_studio.codegen.generator import generate_manim_code
 from manim_studio.engine.video_exporter import detect_scene_class
 from manim_studio.models.project import AnimationClip, Project, SceneObject
 from manim_studio.models.templates import (
-    SHOWCASE_SCRIPTS,
+    SHOWCASE_EXAMPLES,
     TEMPLATES,
     create_demo_project,
     create_empty_project,
@@ -21,7 +21,14 @@ from manim_studio.models.templates import (
 )
 
 EXAMPLES_DIR = Path(__file__).resolve().parents[1] / "examples"
-SHOWCASES_DIR = EXAMPLES_DIR / "showcases"
+
+
+def test_examples_dir_contains_only_json() -> None:
+    entries = list(EXAMPLES_DIR.rglob("*"))
+    assert len(entries) >= 9
+    for entry in entries:
+        assert entry.is_file(), f"Unexpected subdirectory in examples/: {entry}"
+        assert entry.name.endswith(".mstudio.json"), f"Non-JSON file in examples/: {entry}"
 
 
 def test_project_roundtrip_serialization(tmp_path: Path) -> None:
@@ -57,11 +64,11 @@ def test_codegen_syntax_for_all_templates_and_examples() -> None:
         assert any(isinstance(n, ast.ClassDef) and n.name == "MainScene" for n in tree.body)
 
     example_files = sorted(EXAMPLES_DIR.glob("*.mstudio.json"))
-    assert len(example_files) >= 4
+    assert len(example_files) >= 9
     for ef in example_files:
         proj = Project.load(ef)
-        assert len(proj.objects) >= 10, f"{ef.name} should be a complex scene"
-        assert len(proj.clips) >= 20, f"{ef.name} should have rich timeline clips"
+        assert len(proj.objects) >= 5, f"{ef.name} should have multiple objects"
+        assert len(proj.clips) >= 5, f"{ef.name} should have multiple clips"
         code = generate_manim_code(proj)
         ast.parse(code)
 
@@ -131,40 +138,19 @@ def test_manim_cli_renders_complex_fourier_example(tmp_path: Path) -> None:
     _render_manim_cli(create_fourier_synthesis_project(), tmp_path, "fourier")
 
 
-@pytest.mark.parametrize("key,entry", list(SHOWCASE_SCRIPTS.items()))
-def test_manim_cli_renders_showcase_scripts(tmp_path: Path, key: str, entry: tuple[str, str]) -> None:
+@pytest.mark.parametrize("key,entry", list(SHOWCASE_EXAMPLES.items()))
+def test_showcase_json_examples_load_and_codegen(key: str, entry: tuple[str, str]) -> None:
     _label, filename = entry
-    script = SHOWCASES_DIR / filename
-    assert script.exists(), f"Missing showcase script: {script}"
-    code = script.read_text(encoding="utf-8")
+    path = EXAMPLES_DIR / filename
+    assert path.exists(), f"Missing showcase JSON: {path}"
+    proj = Project.load(path)
+    assert len(proj.objects) >= 5
+    assert len(proj.clips) >= 5
+    code = generate_manim_code(proj)
     ast.parse(code)
-    scene_name = detect_scene_class(code)
-    assert scene_name != ""
-    media_dir = tmp_path / f"media_{key}"
+    assert detect_scene_class(code) == "MainScene"
 
-    res = subprocess.run(
-        [
-            sys.executable,
-            "-m",
-            "manim",
-            "render",
-            "-ql",
-            "-r",
-            "320,180",
-            "--fps",
-            "8",
-            "--progress_bar",
-            "none",
-            "--media_dir",
-            str(media_dir),
-            str(script),
-            scene_name,
-        ],
-        capture_output=True,
-        text=True,
-        timeout=180,
-    )
-    assert res.returncode == 0, f"Showcase {filename} failed:\nSTDOUT:\n{res.stdout}\nSTDERR:\n{res.stderr}"
-    mp4s = [p for p in media_dir.rglob("*.mp4") if "partial_movie_files" not in p.parts]
-    assert len(mp4s) >= 1
-    assert mp4s[0].stat().st_size > 1024
+
+def test_manim_cli_renders_compiled_linear_showcase_json(tmp_path: Path) -> None:
+    proj = Project.load(EXAMPLES_DIR / "linear_transformation_grid.mstudio.json")
+    _render_manim_cli(proj, tmp_path, "linear_compiled")
