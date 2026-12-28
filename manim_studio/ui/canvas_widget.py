@@ -30,6 +30,7 @@ from PySide6.QtWidgets import (
 )
 
 from manim_studio.models.project import ANIMATION_CATALOG, Project, SceneObject
+from manim_studio.ui.theme import FONT_MONO, mono_font
 
 HANDLE_SIZE = 8.0
 ROT_HANDLE_OFFSET = 28.0
@@ -288,7 +289,7 @@ class _ManimCanvasSurface(QWidget):
             y += 0.5
 
         # Major grid (1.0 units) + labels
-        font = QFont("SF Mono", 8)
+        font = mono_font(8)
         p.setFont(font)
         origin = self.world_to_screen(0, 0, rect)
         for ix in range(int(math.floor(-half_w)), int(math.ceil(half_w)) + 1):
@@ -412,7 +413,7 @@ class _ManimCanvasSurface(QWidget):
             self._draw_hud_pill(p, tag, QPointF(sr.left(), sr.bottom() + 6), "#38bdf8" if is_vis else "#64748b")
 
     def _draw_hud_pill(self, p: QPainter, text: str, pos: QPointF, border_hex: str = "#38bdf8") -> None:
-        font = QFont("SF Mono", 9)
+        font = mono_font(9)
         p.setFont(font)
         fm = p.fontMetrics()
         tw = fm.horizontalAdvance(text)
@@ -878,7 +879,7 @@ class CanvasWidget(QWidget):
 
         self.lbl_timecode = QLabel("00:00.00 / 00:08.00  (f 0)")
         self.lbl_timecode.setStyleSheet(
-            "font-family: 'SF Mono', Menlo, monospace; color: #f8fafc; font-size: 12px; font-weight: 600;"
+            f"font-family: '{FONT_MONO}'; color: #f8fafc; font-size: 12px; font-weight: 600;"
         )
         bb.addWidget(self.lbl_timecode)
 

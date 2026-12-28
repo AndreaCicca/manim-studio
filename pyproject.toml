@@ -25,3 +25,6 @@ manim-studio = "manim_studio.app:main"
 
 [tool.setuptools.packages.find]
 include = ["manim_studio*"]
+
+[tool.setuptools.package-data]
+manim_studio = ["assets/fonts/*.ttf"]

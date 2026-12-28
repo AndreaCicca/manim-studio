@@ -10,11 +10,13 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from PySide6.QtGui import QFontDatabase
 from PySide6.QtWidgets import QApplication
 
 from manim_studio.models.project import Project
 from manim_studio.models.templates import create_demo_project
 from manim_studio.ui.main_window import MainWindow
+from manim_studio.ui.theme import DARK_STYLESHEET, FONT_MONO, FONT_SANS, load_app_fonts
 
 EXAMPLES_DIR = Path(__file__).resolve().parents[1] / "examples"
 
@@ -23,7 +25,18 @@ EXAMPLES_DIR = Path(__file__).resolve().parents[1] / "examples"
 def qapp():
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     app = QApplication.instance() or QApplication([])
+    load_app_fonts(app)
+    app.setStyleSheet(DARK_STYLESHEET)
     yield app
+
+
+def test_bundled_google_fonts_loaded(qapp) -> None:
+    loaded = load_app_fonts()
+    assert FONT_SANS in loaded
+    assert FONT_MONO in loaded
+    families = set(QFontDatabase.families())
+    assert FONT_SANS in families
+    assert FONT_MONO in families
 
 
 def _read_exact(stream, n: int) -> bytes:

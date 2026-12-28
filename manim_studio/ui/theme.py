@@ -1,6 +1,48 @@
-"""Modern dark NLE-inspired QSS stylesheet for ManimStudio."""
+"""Modern dark NLE-inspired QSS stylesheet and bundled Google Fonts loader for ManimStudio."""
 
 from __future__ import annotations
+
+from pathlib import Path
+
+from PySide6.QtGui import QFont, QFontDatabase
+from PySide6.QtWidgets import QApplication
+
+FONTS_DIR = Path(__file__).resolve().parents[1] / "assets" / "fonts"
+FONT_SANS = "Inter"
+FONT_MONO = "JetBrains Mono"
+
+_FONTS_LOADED = False
+_LOADED_FAMILIES: list[str] = []
+
+
+def ui_font(point_size: int = 10, weight: QFont.Weight = QFont.Weight.Normal) -> QFont:
+    font = QFont(FONT_SANS, point_size, weight)
+    return font
+
+
+def mono_font(point_size: int = 10, weight: QFont.Weight = QFont.Weight.Normal) -> QFont:
+    font = QFont(FONT_MONO, point_size, weight)
+    return font
+
+
+def load_app_fonts(app: QApplication | None = None) -> list[str]:
+    """Register bundled Inter & JetBrains Mono TTFs so Qt never falls back to OS font aliases."""
+    global _FONTS_LOADED, _LOADED_FAMILIES
+    if not _FONTS_LOADED:
+        families: list[str] = []
+        if FONTS_DIR.is_dir():
+            for font_path in sorted(FONTS_DIR.glob("*.ttf")):
+                font_id = QFontDatabase.addApplicationFont(str(font_path))
+                if font_id >= 0:
+                    for fam in QFontDatabase.applicationFontFamilies(font_id):
+                        if fam not in families:
+                            families.append(fam)
+        _LOADED_FAMILIES = families
+        _FONTS_LOADED = True
+    if app is not None:
+        app.setFont(ui_font(12))
+    return list(_LOADED_FAMILIES)
+
 
 ACCENT = "#38bdf8"
 ACCENT_HOVER = "#7dd3fc"
@@ -17,7 +59,7 @@ DARK_STYLESHEET = f"""
 QWidget {{
     background-color: {BG_PANEL};
     color: {TEXT_PRIMARY};
-    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", "Inter", sans-serif;
+    font-family: "{FONT_SANS}";
     font-size: 12px;
     selection-background-color: #1d4ed8;
     selection-color: #ffffff;

@@ -8,7 +8,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication
 
 from manim_studio.ui.main_window import MainWindow
-from manim_studio.ui.theme import DARK_STYLESHEET
+from manim_studio.ui.theme import DARK_STYLESHEET, load_app_fonts
 
 
 def main() -> int:
@@ -19,6 +19,7 @@ def main() -> int:
     app.setApplicationName("ManimStudio")
     app.setOrganizationName("ManimStudio")
     app.setStyle("Fusion")
+    load_app_fonts(app)
     app.setStyleSheet(DARK_STYLESHEET)
 
     project_arg = next((a for a in sys.argv[1:] if not a.startswith("-")), None)

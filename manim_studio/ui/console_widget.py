@@ -14,6 +14,9 @@ from PySide6.QtWidgets import (
 )
 
 
+from manim_studio.ui.theme import mono_font
+
+
 class ConsoleWidget(QWidget):
     cancel_requested = Signal()
 
@@ -50,7 +53,7 @@ class ConsoleWidget(QWidget):
 
         self.log_view = QPlainTextEdit()
         self.log_view.setReadOnly(True)
-        font = QFont("SF Mono", 11)
+        font = mono_font(11)
         font.setStyleHint(QFont.StyleHint.Monospace)
         self.log_view.setFont(font)
         self.log_view.setMaximumBlockCount(1000)

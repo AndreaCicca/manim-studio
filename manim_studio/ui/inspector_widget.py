@@ -35,6 +35,9 @@ from manim_studio.models.project import (
 )
 
 
+from manim_studio.ui.theme import FONT_MONO
+
+
 class _ColorButton(QPushButton):
     color_changed = Signal(str)
 
@@ -60,7 +63,7 @@ class _ColorButton(QPushButton):
         self.setStyleSheet(
             f"background-color: {self._color}; color: {txt}; "
             "border: 1px solid #475569; border-radius: 4px; "
-            "font-family: 'SF Mono', Menlo, monospace; font-size: 11px; font-weight: 600;"
+            f"font-family: '{FONT_MONO}'; font-size: 11px; font-weight: 600;"
         )
 
     def _pick(self) -> None:

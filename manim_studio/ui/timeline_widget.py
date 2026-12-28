@@ -26,6 +26,7 @@ from PySide6.QtWidgets import (
 )
 
 from manim_studio.models.project import ANIMATION_CATALOG, OBJECT_CATALOG, AnimationClip, Project
+from manim_studio.ui.theme import mono_font, ui_font
 
 RULER_H = 28
 TRACK_H = 38
@@ -63,7 +64,7 @@ class _TrackHeaderPanel(QWidget):
         # Sticky ruler corner header
         p.fillRect(0, 0, self.width(), RULER_H, QColor("#1e2235"))
         p.setPen(QColor("#94a3b8"))
-        f = QFont("SF Pro Text", 10, QFont.Weight.DemiBold)
+        f = ui_font(10, QFont.Weight.DemiBold)
         p.setFont(f)
         p.drawText(QRectF(10, 0, self.width() - 20, RULER_H), Qt.AlignmentFlag.AlignVCenter, "TRACKS / OBJECTS")
         p.setPen(QPen(QColor("#2a3048"), 1))
@@ -84,12 +85,12 @@ class _TrackHeaderPanel(QWidget):
             # Type icon badge
             icon = OBJECT_CATALOG.get(obj.kind, {}).get("icon", "◆")
             p.setPen(QColor(obj.track_color))
-            p.setFont(QFont("SF Pro Text", 12))
+            p.setFont(ui_font(12))
             p.drawText(QRectF(10, y, 20, TRACK_H), Qt.AlignmentFlag.AlignCenter, icon)
 
             # Name
             p.setPen(QColor("#f1f5f9") if obj.visible else QColor("#64748b"))
-            p.setFont(QFont("SF Pro Text", 11, QFont.Weight.DemiBold if is_sel else QFont.Weight.Normal))
+            p.setFont(ui_font(11, QFont.Weight.DemiBold if is_sel else QFont.Weight.Normal))
             name_rect = QRectF(32, y, self.width() - 102, TRACK_H)
             elided = p.fontMetrics().elidedText(obj.name, Qt.TextElideMode.ElideRight, int(name_rect.width()))
             p.drawText(name_rect, Qt.AlignmentFlag.AlignVCenter, elided)
@@ -100,7 +101,7 @@ class _TrackHeaderPanel(QWidget):
             lock_rect = QRectF(self.width() - 46, btn_y, 20, 20)
             add_rect = QRectF(self.width() - 24, btn_y, 20, 20)
 
-            p.setFont(QFont("SF Pro Text", 10))
+            p.setFont(ui_font(10))
             p.setPen(QColor("#38bdf8") if obj.visible else QColor("#475569"))
             p.drawText(eye_rect, Qt.AlignmentFlag.AlignCenter, "◉" if obj.visible else "○")
 
@@ -279,7 +280,7 @@ class _TimelineTracksCanvas(QWidget):
 
         t = 0.0
         max_t = dur + 1.0
-        font_tick = QFont("SF Mono", 9)
+        font_tick = mono_font(9)
         p.setFont(font_tick)
         while t <= max_t + 1e-6:
             x = self._t_to_x(t)
@@ -307,8 +308,8 @@ class _TimelineTracksCanvas(QWidget):
         p.drawLine(0, RULER_H - 1, self.width(), RULER_H - 1)
 
         # Animation Clips
-        clip_font = QFont("SF Pro Text", 10, QFont.Weight.DemiBold)
-        meta_font = QFont("SF Mono", 8)
+        clip_font = ui_font(10, QFont.Weight.DemiBold)
+        meta_font = mono_font(8)
         for clip in self._project.clips:
             row = self._row_for_object(clip.object_id)
             if row < 0:

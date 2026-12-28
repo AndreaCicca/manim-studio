@@ -26,6 +26,9 @@ from PySide6.QtWidgets import (
 )
 
 
+from manim_studio.ui.theme import mono_font
+
+
 class _PythonManimHighlighter(QSyntaxHighlighter):
     def __init__(self, document) -> None:
         super().__init__(document)
@@ -96,7 +99,7 @@ class _LineNumberArea(QWidget):
 class _CodeTextEdit(QPlainTextEdit):
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
-        font = QFont("SF Mono", 12)
+        font = mono_font(12)
         font.setStyleHint(QFont.StyleHint.Monospace)
         self.setFont(font)
         self.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
