@@ -7,6 +7,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+import orjson
 import pytest
 
 from manim_studio.codegen.generator import generate_manim_code
@@ -29,13 +30,20 @@ def test_examples_dir_contains_only_json() -> None:
     for entry in entries:
         assert entry.is_file(), f"Unexpected subdirectory in examples/: {entry}"
         assert entry.name.endswith(".mstudio.json"), f"Non-JSON file in examples/: {entry}"
-        assert entry.stat().st_size < 250 * 1024, f"Example too large: {entry.name}"
+        raw = entry.read_bytes()
+        assert b"\n" not in raw, f"Expected compact zero-padding JSON: {entry.name}"
+        assert raw == orjson.dumps(orjson.loads(raw)), f"File not serialized with compact orjson: {entry.name}"
+        assert len(raw) < 250 * 1024, f"Example too large: {entry.name}"
 
 
 def test_project_roundtrip_serialization(tmp_path: Path) -> None:
     proj = create_demo_project()
     path = tmp_path / "demo.mstudio.json"
     proj.save(path)
+
+    raw = path.read_bytes()
+    assert b"\n" not in raw
+    assert raw == orjson.dumps(proj.to_dict())
 
     loaded = Project.load(path)
     assert loaded.settings.name == proj.settings.name

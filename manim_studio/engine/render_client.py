@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-import json
 import sys
 from collections import OrderedDict
 from typing import Any
+
+import orjson
 
 from PySide6.QtCore import QObject, QProcess, QTimer, Signal
 from PySide6.QtGui import QImage
@@ -126,7 +127,7 @@ class ManimRenderClient(QObject):
                 header_bytes = bytes(self._buf[:nl])
                 del self._buf[: nl + 1]
                 try:
-                    self._awaiting_header = json.loads(header_bytes.decode("utf-8"))
+                    self._awaiting_header = orjson.loads(header_bytes)
                 except Exception as exc:
                     self.render_error.emit(f"Invalid worker response header: {exc}")
                     self._in_flight = None
@@ -234,25 +235,28 @@ class ManimRenderClient(QObject):
             self._pending_sync = None
             self._in_flight = req
             self.worker_status.emit("Syncing scene…")
-            payload = json.dumps(req) + "\n"
-            self._proc.write(payload.encode("utf-8"))
+            payload = orjson.dumps(req) + b"\n"
+            self._proc.write(payload)
             return
         if self._pending is not None:
             req = self._pending
             self._pending = None
             self._in_flight = req
             self.worker_status.emit("Rendering…")
-            payload = json.dumps(
-                {
-                    "cmd": "render",
-                    "request_id": req["request_id"],
-                    "rev": req["rev"],
-                    "time": req["time"],
-                    "pixel_width": req["pixel_width"],
-                    "pixel_height": req["pixel_height"],
-                }
-            ) + "\n"
-            self._proc.write(payload.encode("utf-8"))
+            payload = (
+                orjson.dumps(
+                    {
+                        "cmd": "render",
+                        "request_id": req["request_id"],
+                        "rev": req["rev"],
+                        "time": req["time"],
+                        "pixel_width": req["pixel_width"],
+                        "pixel_height": req["pixel_height"],
+                    }
+                )
+                + b"\n"
+            )
+            self._proc.write(payload)
 
     def shutdown(self) -> None:
         self._shutting_down = True

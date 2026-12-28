@@ -11,7 +11,6 @@ Protocol (framed over isolated stdout fd, with Manim/Rich logs routed to stderr)
 
 from __future__ import annotations
 
-import json
 import math
 import os
 import sys
@@ -25,6 +24,7 @@ os.dup2(2, 1)
 sys.stdout = sys.stderr
 
 import numpy as np  # noqa: E402
+import orjson  # noqa: E402
 from manim import (  # noqa: E402
     DEGREES,
     Annulus,
@@ -204,7 +204,7 @@ def _build_base_mobject(obj: SceneObject) -> tuple[Any, str | None]:
         txt = str(p.get("text", "Text")) or " "
         fs = float(p.get("font_size", 48))
         font = str(p.get("font", "")).strip()
-        key = f"text:{json.dumps([txt, fs, font])}"
+        key = f"text:{orjson.dumps([txt, fs, font]).decode('utf-8')}"
         if key not in _TEMPLATE_CACHE:
             kwargs: dict[str, Any] = {"font_size": fs}
             if font:
@@ -220,7 +220,7 @@ def _build_base_mobject(obj: SceneObject) -> tuple[Any, str | None]:
     elif kind == "mathtex":
         tex = str(p.get("latex", r"e^{i\pi} + 1 = 0")).strip() or "x"
         fs = float(p.get("font_size", 52))
-        key = f"mathtex:{json.dumps([tex, fs])}"
+        key = f"mathtex:{orjson.dumps([tex, fs]).decode('utf-8')}"
         if key not in _TEMPLATE_CACHE:
             try:
                 _TEMPLATE_CACHE[key] = (MathTex(tex, font_size=fs), None)
@@ -833,7 +833,7 @@ def render_frame(
 
 
 def _send_response(header: dict[str, Any], payload: bytes = b"") -> None:
-    line = (json.dumps(header) + "\n").encode("utf-8")
+    line = orjson.dumps(header) + b"\n"
     _PROTO_OUT.write(line)
     if payload:
         _PROTO_OUT.write(payload)
@@ -847,7 +847,7 @@ def main() -> None:
             continue
         req_id = -1
         try:
-            req = json.loads(line.decode("utf-8"))
+            req = orjson.loads(line)
             req_id = int(req.get("request_id", -1))
             cmd = req.get("cmd")
             if cmd == "ping":

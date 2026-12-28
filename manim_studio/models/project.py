@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import copy
 import hashlib
-import json
 import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+
+import orjson
 
 
 def new_id(prefix: str = "id") -> str:
@@ -703,15 +704,15 @@ class Project:
         )
 
     def content_hash(self) -> str:
-        payload = json.dumps(self.to_dict(), sort_keys=True, separators=(",", ":"))
-        return hashlib.sha1(payload.encode("utf-8")).hexdigest()[:16]
+        payload = orjson.dumps(self.to_dict(), option=orjson.OPT_SORT_KEYS)
+        return hashlib.sha1(payload).hexdigest()[:16]
 
     def save(self, path: str | Path) -> None:
         p = Path(path)
-        p.write_text(json.dumps(self.to_dict(), indent=2), encoding="utf-8")
+        p.write_bytes(orjson.dumps(self.to_dict()))
 
     @classmethod
     def load(cls, path: str | Path) -> "Project":
         p = Path(path)
-        data = json.loads(p.read_text(encoding="utf-8"))
+        data = orjson.loads(p.read_bytes())
         return cls.from_dict(data)

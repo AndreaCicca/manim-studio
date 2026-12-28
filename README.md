@@ -192,14 +192,14 @@ Oppure dalla UI tramite `File → Compile Manim 2D Script (.py) to Editor…` (`
 
 ## Esempi inclusi
 
-Tutti gli esempi in `examples/` sono progetti visuali `.mstudio.json` compatti (~227 KB complessivi) con metadati `credits` integrati:
+Tutti gli esempi in `examples/` sono progetti visuali `.mstudio.json` salvati in formato compatto `orjson` senza padding (~84 KB complessivi) con metadati `credits` integrati:
 
 | File | Dimensione | Durata | Tempo/frame *(640×360)* | Descrizione |
 |---|---:|---:|---:|---|
-| [`fourier_epicycles_heart.mstudio.json`](examples/fourier_epicycles_heart.mstudio.json) | 3 KB | 9.6 s | ~28 ms | Epicicli di Fourier procedurali (15 armoniche via DFT) con curva a cuore tracciata live |
-| [`linear_transformation_grid.mstudio.json`](examples/linear_transformation_grid.mstudio.json) | 24 KB | 10.0 s | ~138 ms | Trasformazioni lineari di `NumberPlane` (shear, rotazione+stretch, inversa), quadrato unitario e vettori base `î`/`ĵ` |
-| [`riemann_integral_convergence.mstudio.json`](examples/riemann_integral_convergence.mstudio.json) | 101 KB | 8.3 s | ~69 ms | Convergenza delle somme di Riemann (`N = 4 → 8 → 16 → 32`) fino all'area esatta |
-| [`lorenz_butterfly.mstudio.json`](examples/lorenz_butterfly.mstudio.json) | 57 KB | 8.6 s | ~36 ms | Attrattore strano di Lorenz (proiezione isometrica 2D di 3 traiettorie RK4) |
+| [`fourier_epicycles_heart.mstudio.json`](examples/fourier_epicycles_heart.mstudio.json) | 2.2 KB | 9.6 s | ~28 ms | Epicicli di Fourier procedurali (15 armoniche via DFT) con curva a cuore tracciata live |
+| [`linear_transformation_grid.mstudio.json`](examples/linear_transformation_grid.mstudio.json) | 15.5 KB | 10.0 s | ~138 ms | Trasformazioni lineari di `NumberPlane` (shear, rotazione+stretch, inversa), quadrato unitario e vettori base `î`/`ĵ` |
+| [`riemann_integral_convergence.mstudio.json`](examples/riemann_integral_convergence.mstudio.json) | 50.6 KB | 8.3 s | ~69 ms | Convergenza delle somme di Riemann (`N = 4 → 8 → 16 → 32`) fino all'area esatta |
+| [`lorenz_butterfly.mstudio.json`](examples/lorenz_butterfly.mstudio.json) | 15.3 KB | 8.6 s | ~36 ms | Attrattore strano di Lorenz (proiezione isometrica 2D di 3 traiettorie RK4) |
 
 ---
 
