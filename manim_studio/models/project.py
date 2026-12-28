@@ -432,6 +432,7 @@ class ProjectSettings:
     background_color: str = "#0f111a"
     preview_height: int = 360
     quality_preset: str = "720p30 (Medium)"
+    credits: str = ""
 
     @property
     def aspect_ratio(self) -> float:
@@ -460,6 +461,7 @@ class ProjectSettings:
             "background_color": self.background_color,
             "preview_height": self.preview_height,
             "quality_preset": self.quality_preset,
+            "credits": self.credits,
         }
 
     @classmethod
@@ -473,6 +475,7 @@ class ProjectSettings:
             background_color=str(data.get("background_color", "#0f111a")),
             preview_height=int(data.get("preview_height", 360)),
             quality_preset=str(data.get("quality_preset", "720p30 (Medium)")),
+            credits=str(data.get("credits", "")),
         )
 
 

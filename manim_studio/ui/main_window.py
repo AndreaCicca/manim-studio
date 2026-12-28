@@ -325,6 +325,12 @@ class MainWindow(QMainWindow):
         act_right.triggered.connect(lambda: self.step_frame(1))
         m_render.addAction(act_right)
 
+        # Help Menu
+        m_help = mb.addMenu("&Help")
+        act_about = QAction("About & Credits…", self)
+        act_about.triggered.connect(self.show_about_credits)
+        m_help.addAction(act_about)
+
         # Top Toolbar
         tb = QToolBar("Main Toolbar", self)
         tb.setMovable(False)
@@ -998,6 +1004,28 @@ class MainWindow(QMainWindow):
         if auto_render:
             self.run_custom_code(code)
 
+    def show_about_credits(self) -> None:
+        QMessageBox.about(
+            self,
+            "About & Credits — ManimStudio",
+            "<h3>ManimStudio</h3>"
+            "<p>IDE & video editor in stile NLE basato su Python + PySide6 (Qt Widgets & QPainter).</p>"
+            "<hr>"
+            "<p><b>Motore Manim</b><br>"
+            "Creato originariamente da <b>Grant Sanderson (3Blue1Brown)</b> — "
+            "<a href='https://www.3blue1brown.com/'>3blue1brown.com</a><br>"
+            "Mantenuto dai <b>Manim Community Developers</b> — "
+            "<a href='https://www.manim.community/'>manim.community</a></p>"
+            "<p><b>Ispirazione degli esempi inclusi</b><br>"
+            "• <i>Linear Transformation Grid</i>: Grant Sanderson (3Blue1Brown, <i>Essence of Linear Algebra</i>) &amp; Manim Community Gallery<br>"
+            "• <i>Fourier Epicycles (Heart DFT)</i>: Grant Sanderson (3Blue1Brown, <i>Fourier Series</i>) &amp; community Manim<br>"
+            "• <i>Riemann Sum Convergence</i>: Grant Sanderson (3Blue1Brown, <i>Essence of Calculus</i>) &amp; Manim Community Docs<br>"
+            "• <i>Lorenz Strange Attractor</i>: sistema di <b>Edward N. Lorenz</b> (1963, <i>Deterministic Nonperiodic Flow</i>)</p>"
+            "<p><b>Font inclusi (OFL 1.1)</b><br>"
+            "• <b>Inter</b> — Rasmus Andersson (Google Fonts)<br>"
+            "• <b>JetBrains Mono</b> — JetBrains (Google Fonts)</p>",
+        )
+
     def open_project_file(self, path: str | Path) -> None:
         p = Path(path)
         if not p.exists():
@@ -1028,7 +1056,10 @@ class MainWindow(QMainWindow):
                 self.code_editor.set_mode("visual", emit=True)
                 self._refresh_all(rerender=True)
                 self.timeline.fit_timeline()
-            self.statusBar().showMessage(f"Opened {p}", 4000)
+            msg = f"Opened {p.name}"
+            if self.project.settings.credits:
+                msg += f" — {self.project.settings.credits}"
+            self.statusBar().showMessage(msg, 7000)
         except Exception as exc:
             QMessageBox.critical(self, "Open Error", f"Could not load project:\n{exc}")
 

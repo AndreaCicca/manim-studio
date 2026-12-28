@@ -70,6 +70,7 @@ def test_codegen_syntax_for_all_templates_and_examples() -> None:
         proj = Project.load(ef)
         assert len(proj.objects) >= 3, f"{ef.name} should have multiple objects"
         assert len(proj.clips) >= 4, f"{ef.name} should have multiple clips"
+        assert proj.settings.credits.strip() != "", f"{ef.name} missing credits metadata"
         code = generate_manim_code(proj)
         ast.parse(code)
 

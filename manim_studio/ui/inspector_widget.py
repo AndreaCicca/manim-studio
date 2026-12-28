@@ -285,6 +285,13 @@ class InspectorWidget(QWidget):
         self.btn_bg.color_changed.connect(lambda c: self._commit_settings({"background_color": c}, "Background Color"))
         form.addRow("Background", self.btn_bg)
 
+        self.ed_credits = QLineEdit()
+        self.ed_credits.setPlaceholderText("Author / inspiration credits")
+        self.ed_credits.editingFinished.connect(
+            lambda: self._commit_settings({"credits": self.ed_credits.text()}, "Edit Credits")
+        )
+        form.addRow("Credits", self.ed_credits)
+
         vl.addWidget(box)
         vl.addStretch()
         scroll.setWidget(w)
@@ -324,6 +331,7 @@ class InspectorWidget(QWidget):
         self.sp_fps.setValue(s.fps)
         self.sp_scene_dur.setValue(s.duration)
         self.btn_bg.set_color(s.background_color)
+        self.ed_credits.setText(s.credits)
 
         # Object tab
         if self._obj:

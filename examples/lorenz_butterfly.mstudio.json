@@ -10,7 +10,8 @@
     "duration": 8.6,
     "background_color": "#070b14",
     "preview_height": 360,
-    "quality_preset": "720p30 (Medium)"
+    "quality_preset": "720p30 (Medium)",
+    "credits": "System by Edward N. Lorenz (1963); inspired by 3Blue1Brown & Manim Community examples"
   },
   "objects": [
     {

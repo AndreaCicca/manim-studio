@@ -70,3 +70,15 @@ Quattro showcase compatti, veloci e completamente editabili in `examples/`:
 ```bash
 QT_QPA_PLATFORM=offscreen .venv/bin/pytest -v
 ```
+
+## Riconoscimenti e Fonti
+
+- **Manim**: creato originariamente da **Grant Sanderson** ([3Blue1Brown](https://www.3blue1brown.com/)) e mantenuto dai **Manim Community Developers** ([manim.community](https://www.manim.community/)).
+- **Esempi inclusi (`examples/`)** *(rielaborazioni/adattamenti per ManimStudio)*:
+  - **`linear_transformation_grid.mstudio.json`**: ispirato a *Essence of Linear Algebra* di **Grant Sanderson (3Blue1Brown)** e alla Manim Community Example Gallery.
+  - **`fourier_epicycles_heart.mstudio.json`**: ispirato alla serie su Fourier di **Grant Sanderson (3Blue1Brown)** (*"But what is a Fourier series? From heat flow to drawing with circles"*) e agli esempi della Manim Community.
+  - **`riemann_integral_convergence.mstudio.json`**: ispirato a *Essence of Calculus* di **Grant Sanderson (3Blue1Brown)** e alla documentazione ufficiale Manim Community (`Axes.get_riemann_rectangles` / `Axes.get_area`).
+  - **`lorenz_butterfly.mstudio.json`**: modello matematico di **Edward N. Lorenz** (1963, *"Deterministic Nonperiodic Flow"*), ispirato alle visualizzazioni dei sistemi dinamici di 3Blue1Brown e della Manim Community.
+- **Font inclusi (licenza OFL 1.1 via Google Fonts)**:
+  - **Inter** — Rasmus Andersson
+  - **JetBrains Mono** — JetBrains
