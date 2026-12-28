@@ -8,6 +8,7 @@
 ![Qt 6 / PySide6](https://img.shields.io/badge/Qt%206-PySide6%20%2B%20QPainter-41cd52?logo=qt&logoColor=white)
 ![Manim CE](https://img.shields.io/badge/Manim%20CE-0.22%2B-38bdf8)
 ![Tests](https://img.shields.io/badge/pytest-24%20passed-10b981)
+[![License: MIT](https://img.shields.io/badge/License-MIT-f06449.svg)](LICENSE)
 
 [Funzionalità](#-funzionalità-principali) • [Architettura](#-architettura-e-performance) • [Installazione](#-installazione) • [Utilizzo](#-utilizzo-rapido) • [Compilatore 2D](#-compilatore-manim-2d--editor) • [Esempi](#-esempi-inclusi) • [Riconoscimenti](#-riconoscimenti-e-fonti)
 
@@ -264,3 +265,9 @@ QT_QPA_PLATFORM=offscreen .venv/bin/pytest -v
 - **Font inclusi (licenza SIL OFL 1.1 via Google Fonts)**:
   - **Bricolage Grotesque** — Mathieu Triay / Ateliê
   - **JetBrains Mono** — JetBrains
+
+---
+
+## Licenza
+
+Distribuito con licenza **MIT**. Consulta il file [LICENSE](LICENSE) per i dettagli.

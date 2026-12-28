@@ -7,6 +7,7 @@ name = "manim-studio"
 version = "0.1.0"
 description = "IDE and NLE-style video editor for Manim animations built with PySide6 and QPainter"
 readme = "README.md"
+license = { file = "LICENSE" }
 requires-python = ">=3.11,<3.14"
 dependencies = [
     "PySide6>=6.7",
