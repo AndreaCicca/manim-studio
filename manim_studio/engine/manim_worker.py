@@ -28,12 +28,14 @@ import numpy as np  # noqa: E402
 from manim import (  # noqa: E402
     DEGREES,
     Annulus,
+    Arc,
     Arrow,
     Axes,
     Camera,
     Circle,
     Circumscribe,
     Create,
+    DashedLine,
     Dot,
     DrawBorderThenFill,
     FadeIn,
@@ -44,8 +46,11 @@ from manim import (  # noqa: E402
     Indicate,
     Line,
     MathTex,
+    NumberPlane,
+    Polygon,
     Rectangle,
     RegularPolygon,
+    ReplacementTransform,
     Rotate,
     RoundedRectangle,
     ShrinkToCenter,
@@ -53,8 +58,11 @@ from manim import (  # noqa: E402
     Square,
     Star,
     Text,
+    Transform,
     Triangle,
     Uncreate,
+    VGroup,
+    VMobject,
     Wiggle,
     Write,
     config as manim_config,
@@ -266,6 +274,98 @@ def _build_base_mobject(obj: SceneObject) -> tuple[Any, str | None]:
         mob.stretch(x_scale, 0)
         mob.set_stroke(color=obj.color, width=obj.stroke_width)
 
+    elif kind == "polygon":
+        raw_verts = p.get("vertices") or [[-1.0, -0.7], [1.0, -0.7], [0.6, 0.9], [-0.8, 0.7]]
+        pts3 = [[float(v[0]), float(v[1]), 0.0] for v in raw_verts]
+        if len(pts3) < 3:
+            pts3 = [[-1.0, -0.7, 0.0], [1.0, -0.7, 0.0], [0.0, 0.9, 0.0]]
+        mob = Polygon(*pts3)
+        mob.set_stroke(color=obj.color, width=obj.stroke_width)
+        mob.set_fill(color=obj.fill_color, opacity=obj.fill_opacity)
+
+    elif kind == "arc":
+        mob = Arc(
+            radius=max(0.05, float(p.get("radius", 1.0))),
+            start_angle=float(p.get("start_angle", 0.0)) * DEGREES,
+            angle=float(p.get("angle", 120.0)) * DEGREES,
+        )
+        mob.set_stroke(color=obj.color, width=obj.stroke_width)
+
+    elif kind == "dashed_line":
+        sx = float(p.get("start_x", -1.5))
+        sy = float(p.get("start_y", 0.0))
+        ex = float(p.get("end_x", 1.5))
+        ey = float(p.get("end_y", 0.0))
+        dl = max(0.02, float(p.get("dash_length", 0.14)))
+        mob = DashedLine([sx, sy, 0.0], [ex, ey, 0.0], dash_length=dl)
+        mob.set_stroke(color=obj.color, width=obj.stroke_width)
+
+    elif kind == "number_plane":
+        x_min = float(p.get("x_min", -7.0))
+        x_max = float(p.get("x_max", 7.0))
+        if x_max <= x_min:
+            x_max = x_min + 2.0
+        x_step = max(0.1, float(p.get("x_step", 1.0)))
+        y_min = float(p.get("y_min", -4.0))
+        y_max = float(p.get("y_max", 4.0))
+        if y_max <= y_min:
+            y_max = y_min + 2.0
+        y_step = max(0.1, float(p.get("y_step", 1.0)))
+        x_len = max(1.0, float(p.get("x_length", x_max - x_min)))
+        y_len = max(1.0, float(p.get("y_length", y_max - y_min)))
+        faded_ratio = max(0, int(p.get("faded_line_ratio", 2)))
+        mob = NumberPlane(
+            x_range=[x_min, x_max, x_step],
+            y_range=[y_min, y_max, y_step],
+            x_length=x_len,
+            y_length=y_len,
+            faded_line_ratio=faded_ratio,
+            background_line_style={
+                "stroke_color": obj.color,
+                "stroke_width": obj.stroke_width,
+                "stroke_opacity": 0.65,
+            },
+            faded_line_style={
+                "stroke_color": obj.color,
+                "stroke_width": max(0.6, obj.stroke_width * 0.5),
+                "stroke_opacity": 0.22,
+            },
+            axis_config={
+                "stroke_color": "#94a3b8",
+                "stroke_width": max(1.5, obj.stroke_width),
+            },
+        )
+
+    elif kind == "bezier_path":
+        subpaths = p.get("subpaths") or [[[-1.5, 0.0], [-0.5, 1.2], [0.5, -1.2], [1.5, 0.0]]]
+        substyles = p.get("substyles") or []
+        vms: list[VMobject] = []
+        for idx, sp in enumerate(subpaths):
+            if not sp or len(sp) < 2:
+                continue
+            pts = np.array([[float(pt[0]), float(pt[1]), 0.0] for pt in sp], dtype=float)
+            # Ensure point count fits cubic Bezier (4k) when possible, otherwise smooth
+            vm = VMobject()
+            if len(pts) >= 4 and len(pts) % 4 == 0:
+                vm.set_points(pts)
+            else:
+                vm.set_points_smoothly(pts)
+            st = substyles[idx] if idx < len(substyles) and isinstance(substyles[idx], dict) else {}
+            sc = str(st.get("stroke_color", obj.color))
+            sw = float(st.get("stroke_width", obj.stroke_width))
+            so = float(st.get("stroke_opacity", 1.0))
+            fc = str(st.get("fill_color", obj.fill_color))
+            fo = float(st.get("fill_opacity", obj.fill_opacity))
+            vm.set_stroke(color=sc, width=sw, opacity=so)
+            vm.set_fill(color=fc, opacity=fo)
+            vms.append(vm)
+        if not vms:
+            mob = VMobject()
+        elif len(vms) == 1:
+            mob = vms[0]
+        else:
+            mob = VGroup(*vms)
+
     else:
         mob = Circle(radius=1.0)
         mob.set_stroke(color=obj.color, width=obj.stroke_width)
@@ -293,7 +393,7 @@ def _get_rate_func(name: str):
     return getattr(rate_functions, name, rate_functions.smooth)
 
 
-def _build_animation(clip: AnimationClip, mob: Any):
+def _build_animation(clip: AnimationClip, mob: Any, target_mob: Any = None):
     t = clip.anim_type
     p = clip.params
     rf = _get_rate_func(clip.rate_func)
@@ -302,7 +402,12 @@ def _build_animation(clip: AnimationClip, mob: Any):
     if t == "Create":
         raw = Create(mob, run_time=rt, rate_func=rf)
     elif t == "FadeIn":
-        raw = FadeIn(mob, run_time=rt, rate_func=rf)
+        sx = float(p.get("shift_x", 0.0))
+        sy = float(p.get("shift_y", 0.0))
+        if abs(sx) > 1e-4 or abs(sy) > 1e-4:
+            raw = FadeIn(mob, shift=np.array([sx, sy, 0.0], dtype=float), run_time=rt, rate_func=rf)
+        else:
+            raw = FadeIn(mob, run_time=rt, rate_func=rf)
     elif t == "Write":
         raw = Write(mob, run_time=rt, rate_func=rf)
     elif t == "GrowFromCenter":
@@ -314,7 +419,12 @@ def _build_animation(clip: AnimationClip, mob: Any):
     elif t == "Uncreate":
         raw = Uncreate(mob, run_time=rt, rate_func=rf)
     elif t == "FadeOut":
-        raw = FadeOut(mob, run_time=rt, rate_func=rf)
+        sx = float(p.get("shift_x", 0.0))
+        sy = float(p.get("shift_y", 0.0))
+        if abs(sx) > 1e-4 or abs(sy) > 1e-4:
+            raw = FadeOut(mob, shift=np.array([sx, sy, 0.0], dtype=float), run_time=rt, rate_func=rf)
+        else:
+            raw = FadeOut(mob, run_time=rt, rate_func=rf)
     elif t == "ShrinkToCenter":
         raw = ShrinkToCenter(mob, run_time=rt, rate_func=rf)
     elif t == "MoveTo":
@@ -334,6 +444,25 @@ def _build_animation(clip: AnimationClip, mob: Any):
     elif t == "SetColor":
         col = str(p.get("color", "#f43f5e"))
         raw = mob.animate(run_time=rt, rate_func=rf).set_color(col)
+    elif t == "SetOpacity":
+        op = max(0.0, min(1.0, float(p.get("opacity", 0.3))))
+        raw = mob.animate(run_time=rt, rate_func=rf).set_opacity(op)
+    elif t == "ApplyMatrix":
+        mat = [
+            [float(p.get("a", 1.0)), float(p.get("b", 1.0))],
+            [float(p.get("c", 0.0)), float(p.get("d", 1.0))],
+        ]
+        raw = mob.animate(run_time=rt, rate_func=rf).apply_matrix(mat)
+    elif t == "TransformTo":
+        if target_mob is not None:
+            raw = Transform(mob, target_mob.copy(), run_time=rt, rate_func=rf)
+        else:
+            raw = Indicate(mob, run_time=rt, rate_func=rf)
+    elif t == "ReplacementTransform":
+        if target_mob is not None:
+            raw = ReplacementTransform(mob, target_mob.copy(), run_time=rt, rate_func=rf)
+        else:
+            raw = FadeOut(mob, run_time=rt, rate_func=rf)
     elif t == "Indicate":
         col = str(p.get("color", "#fde047"))
         sf = float(p.get("scale_factor", 1.2))
@@ -426,7 +555,9 @@ def render_frame(
         if clip.start_time > t + 1e-6:
             continue
         mob = mob_map[clip.object_id]
-        anim = _build_animation(clip, mob)
+        target_id = str(clip.params.get("target_id", "")) if clip.anim_type in ("TransformTo", "ReplacementTransform") else ""
+        target_mob = mob_map.get(target_id) if target_id else None
+        anim = _build_animation(clip, mob, target_mob=target_mob)
         anim_obj_id = id(anim.mobject)
         base_obj_id = id(mob)
 
@@ -434,7 +565,10 @@ def render_frame(
             anim.begin()
             anim.interpolate(1.0)
             anim.finish()
-            if anim.is_remover():
+            if clip.anim_type == "ReplacementTransform" and target_id in mob_map:
+                visible_ids.discard(clip.object_id)
+                visible_ids.add(target_id)
+            elif anim.is_remover():
                 visible_ids.discard(clip.object_id)
             elif anim.is_introducer():
                 visible_ids.add(clip.object_id)
@@ -446,8 +580,9 @@ def render_frame(
             raw_alpha = max(0.0, min(1.0, raw_alpha))
             anim.begin()
             anim.interpolate(raw_alpha)
-            # Show introducer target or auxiliary emphasis mobjects (Flash, Circumscribe)
-            if anim.is_introducer() or anim.is_remover():
+            if clip.anim_type in ("ReplacementTransform", "TransformTo"):
+                visible_ids.add(clip.object_id)
+            elif anim.is_introducer() or anim.is_remover():
                 visible_ids.add(clip.object_id)
             if anim_obj_id != base_obj_id:
                 # Auxiliary animation mobject (e.g. Flash lines, Circumscribe rect)

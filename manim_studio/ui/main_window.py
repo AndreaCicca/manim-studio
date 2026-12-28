@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
     QDockWidget,
     QFileDialog,
     QFormLayout,
+    QInputDialog,
     QLabel,
     QLineEdit,
     QMainWindow,
@@ -25,6 +26,7 @@ from PySide6.QtWidgets import (
 )
 
 from manim_studio.codegen.generator import generate_manim_code
+from manim_studio.compiler.manim_compiler import compile_manim_code, list_scenes_in_source
 from manim_studio.engine.render_client import ManimRenderClient
 from manim_studio.engine.video_exporter import VideoExporter
 from manim_studio.models.commands import (
@@ -247,6 +249,11 @@ class MainWindow(QMainWindow):
         act_open.triggered.connect(self.open_project)
         m_file.addAction(act_open)
 
+        act_compile = QAction("Compile Manim 2D Script (.py) to Editor…", self)
+        act_compile.setShortcut(QKeySequence("Ctrl+Shift+I"))
+        act_compile.triggered.connect(self.compile_file_to_editor)
+        m_file.addAction(act_compile)
+
         act_save = QAction("Save Project", self)
         act_save.setShortcut(QKeySequence.StandardKey.Save)
         act_save.triggered.connect(self.save_project)
@@ -374,6 +381,7 @@ class MainWindow(QMainWindow):
         # Code Editor
         self.code_editor.mode_changed.connect(self._on_editor_mode_changed)
         self.code_editor.run_custom_code.connect(self.run_custom_code)
+        self.code_editor.compile_to_editor.connect(lambda code: self.compile_code_to_editor(code))
         self.code_editor.reset_from_visual.connect(self.code_editor.load_visual_into_custom)
 
         # Console
@@ -842,6 +850,82 @@ class MainWindow(QMainWindow):
 
     def open_project(self) -> None:
         self._open_project_dialog("")
+
+    def compile_file_to_editor(self) -> None:
+        examples_dir = Path(__file__).resolve().parents[2] / "examples" / "showcases"
+        start_dir = str(examples_dir) if examples_dir.exists() else ""
+        path, _ = QFileDialog.getOpenFileName(
+            self,
+            "Compile Manim 2D Script to Editor",
+            start_dir,
+            "Python Manim Script (*.py)",
+        )
+        if not path:
+            return
+        p = Path(path)
+        code = p.read_text(encoding="utf-8")
+        self.compile_code_to_editor(code, project_name=p.stem.replace("_", " ").title(), interactive=True)
+
+    def compile_code_to_editor(
+        self,
+        code: str,
+        scene_name: str | None = None,
+        project_name: str | None = None,
+        interactive: bool = False,
+    ) -> bool:
+        """Compile a 2D Manim script into an editable visual ManimStudio project."""
+        if scene_name is None and interactive:
+            scenes_2d = [name for name, is_3d in list_scenes_in_source(code) if not is_3d]
+            if len(scenes_2d) > 1:
+                chosen, ok = QInputDialog.getItem(
+                    self, "Select Scene to Compile", "Scene class:", scenes_2d, 0, False
+                )
+                if not ok:
+                    return False
+                scene_name = chosen
+
+        result = compile_manim_code(code, scene_name=scene_name, project_name=project_name)
+        self.console.append_line(f"=== Compiler Report ({result.scene_name or 'unknown'}) ===", False)
+        for d in result.diagnostics:
+            self.console.append_line(f"[{d.level.upper()}] {d.message}", d.level == "error")
+
+        if not result.ok or result.project is None:
+            msg = "\n".join(d.message for d in result.diagnostics if d.level == "error") or "Compilation failed."
+            self.statusBar().showMessage("Compile failed — see Render Console", 6000)
+            if interactive:
+                self.bottom_tabs.setCurrentWidget(self.console)
+                QMessageBox.warning(self, "Manim 2D Compiler Error", msg)
+            return False
+
+        if self._playing:
+            self.toggle_play()
+
+        self.project = result.project
+        self.project_path = None
+        self.undo_stack.clear()
+        self._custom_frames = []
+        self._custom_mode = False
+        self.current_time = 0.0
+        self.selected_obj_id = self.project.objects[0].id if self.project.objects else None
+        self.selected_clip_id = None
+        if self.render_client:
+            self.render_client.clear_cache()
+
+        self.code_editor.set_mode("visual", emit=True)
+        self._refresh_all(rerender=True)
+        self.timeline.fit_timeline()
+
+        st = result.stats
+        summary = (
+            f"Compiled '{result.scene_name}': {st.get('objects', 0)} objects, "
+            f"{st.get('clips', 0)} clips, {st.get('duration', 0)}s "
+            f"({st.get('warnings', 0)} warning(s))"
+        )
+        self.console.append_line(summary, False)
+        self.statusBar().showMessage(summary, 7000)
+        if interactive and st.get("warnings", 0) > 0:
+            self.bottom_tabs.setCurrentWidget(self.console)
+        return True
 
     def load_showcase(self, path: str | Path, auto_render: bool = True) -> None:
         p = Path(path)

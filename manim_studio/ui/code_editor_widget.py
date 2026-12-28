@@ -197,6 +197,7 @@ class CodeEditorWidget(QWidget):
 
     mode_changed = Signal(str)  # "visual" | "custom"
     run_custom_code = Signal(str)
+    compile_to_editor = Signal(str)
     reset_from_visual = Signal()
 
     def __init__(self, parent: QWidget | None = None) -> None:
@@ -245,6 +246,13 @@ class CodeEditorWidget(QWidget):
         self.btn_reset.setVisible(False)
         hl.addWidget(self.btn_reset)
 
+        self.btn_compile = QToolButton()
+        self.btn_compile.setText("⇄ To Editor")
+        self.btn_compile.setToolTip("Compile 2D Manim script into editable visual timeline (Ctrl+Shift+I)")
+        self.btn_compile.clicked.connect(lambda: self.compile_to_editor.emit(self.code()))
+        self.btn_compile.setVisible(False)
+        hl.addWidget(self.btn_compile)
+
         self.btn_run = QPushButton("▶ Run Preview")
         self.btn_run.setObjectName("accentButton")
         self.btn_run.setToolTip("Render custom code with Manim & preview in Canvas (F5)")
@@ -272,6 +280,7 @@ class CodeEditorWidget(QWidget):
         self.editor.setReadOnly(not is_custom)
         self.cb_snippets.setEnabled(is_custom)
         self.btn_run.setVisible(is_custom)
+        self.btn_compile.setVisible(is_custom)
         self.btn_reset.setVisible(is_custom)
         if not is_custom and self._last_visual_code:
             self.editor.setPlainText(self._last_visual_code)

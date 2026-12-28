@@ -25,6 +25,17 @@ Puoi anche aprire direttamente un progetto `.mstudio.json` da terminale:
 
 Oppure tramite `File → Open Example Project…` / `File → New from Template`.
 
+## Compilatore Manim 2D → Editor
+
+Trasforma script Manim CE 2D (`Scene`) in progetti editabili `.mstudio.json` (con oggetti sbloccati, tracce, clip e keyframe su timeline) eseguendo la scena in modalità dry-run strumentata.
+
+- **Dalla UI**: `File → Compile Manim 2D Script (.py) to Editor…` (`Ctrl+Shift+I`) oppure pulsante **`⇄ To Editor`** nella barra del `Code IDE`.
+- **Da CLI**:
+  ```bash
+  .venv/bin/manim-compile examples/showcases/linear_transformation_grid.py -o linear.mstudio.json
+  ```
+- Supporta: primitive 2D native (`Circle`, `Square`, `Rectangle`, `RoundedRectangle`, `Polygon`, `RegularPolygon`, `Star`, `Triangle`, `Annulus`, `Arc`, `Dot`, `Line`, `DashedLine`, `Arrow`, `Vector`, `Axes`, `NumberPlane`, `Text`, `MathTex`), fallback lossless `bezier_path` per qualsiasi `VMobject`/`ParametricFunction`/`TracedPath`, `VGroup` annidati, `AnimationGroup`/`LaggedStart`/`Succession`, `Transform`/`ReplacementTransform`, `.animate.*` (`move_to`, `shift`, `scale`, `rotate`, `set_color`, `set_opacity`, `apply_matrix`, `next_to`, `to_corner`), e baking di `ValueTracker` + `TracedPath`. Le scene `ThreeDScene` restano in modalità `Custom IDE`.
+
 ## Showcase Examples — stile 3Blue1Brown / Manim Gallery (`examples/showcases/`)
 
 Apribili in un click da `File → Showcase Examples (3B1B / Gallery)` oppure da terminale:

@@ -22,6 +22,7 @@ dev = [
 
 [project.scripts]
 manim-studio = "manim_studio.app:main"
+manim-compile = "manim_studio.compiler.manim_compiler:cli_main"
 
 [tool.setuptools.packages.find]
 include = ["manim_studio*"]

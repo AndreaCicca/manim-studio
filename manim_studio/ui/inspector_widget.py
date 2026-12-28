@@ -409,6 +409,23 @@ class InspectorWidget(QWidget):
                 sp.setValue(val)
                 sp.valueChanged.connect(lambda v, k=key: self._commit_obj_param(k, float(v), f"objp_{k}"))
                 self.params_form.addRow(label, sp)
+            elif isinstance(val, list):
+                if key == "vertices":
+                    summary = f"{len(val)} vertices (polygon)"
+                elif key == "subpaths":
+                    n_pts = sum(len(sp) for sp in val if isinstance(sp, list))
+                    summary = f"{len(val)} subpath(s), {n_pts} pts"
+                elif key == "substyles":
+                    summary = f"{len(val)} style entries"
+                else:
+                    summary = f"{len(val)} items"
+                lbl_sum = QLabel(summary)
+                lbl_sum.setStyleSheet("color: #94a3b8; font-style: italic;")
+                self.params_form.addRow(label, lbl_sum)
+            elif isinstance(val, dict):
+                lbl_sum = QLabel(f"{len(val)} entries")
+                lbl_sum.setStyleSheet("color: #94a3b8; font-style: italic;")
+                self.params_form.addRow(label, lbl_sum)
             else:
                 ed = QLineEdit(str(val))
                 ed.editingFinished.connect(lambda e=ed, k=key: self._commit_obj_param(k, e.text()))

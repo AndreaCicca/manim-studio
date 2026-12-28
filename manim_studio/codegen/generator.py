@@ -140,18 +140,66 @@ def _object_expr(obj: SceneObject) -> list[str]:
         tex = repr(str(p.get("latex", r"e^{i\pi} + 1 = 0")))
         fs = _fmt_float(p.get("font_size", 52))
         lines.append(f"MathTex({tex}, font_size={fs})")
+    elif kind == "polygon":
+        raw_verts = p.get("vertices") or [[-1.0, -0.7], [1.0, -0.7], [0.6, 0.9], [-0.8, 0.7]]
+        v_strs = ", ".join(f"[{_fmt_float(v[0])}, {_fmt_float(v[1])}, 0]" for v in raw_verts)
+        lines.append(f"Polygon({v_strs})")
+    elif kind == "arc":
+        lines.append(
+            f"Arc(radius={_fmt_float(p.get('radius', 1.0))}, "
+            f"start_angle={_fmt_float(p.get('start_angle', 0.0))} * DEGREES, "
+            f"angle={_fmt_float(p.get('angle', 120.0))} * DEGREES)"
+        )
+    elif kind == "dashed_line":
+        sx = _fmt_float(p.get("start_x", -1.5))
+        sy = _fmt_float(p.get("start_y", 0.0))
+        ex = _fmt_float(p.get("end_x", 1.5))
+        ey = _fmt_float(p.get("end_y", 0.0))
+        dl = _fmt_float(p.get("dash_length", 0.14))
+        lines.append(f"DashedLine([{sx}, {sy}, 0], [{ex}, {ey}, 0], dash_length={dl})")
+    elif kind == "number_plane":
+        lines.append(
+            "NumberPlane("
+            f"x_range=[{_fmt_float(p.get('x_min', -7.0))}, {_fmt_float(p.get('x_max', 7.0))}, {_fmt_float(p.get('x_step', 1.0))}], "
+            f"y_range=[{_fmt_float(p.get('y_min', -4.0))}, {_fmt_float(p.get('y_max', 4.0))}, {_fmt_float(p.get('y_step', 1.0))}], "
+            f"x_length={_fmt_float(p.get('x_length', 14.0))}, "
+            f"y_length={_fmt_float(p.get('y_length', 8.0))}, "
+            f"faded_line_ratio={max(0, int(p.get('faded_line_ratio', 2)))}, "
+            f"background_line_style={{'stroke_color': {obj.color!r}, 'stroke_width': {_fmt_float(obj.stroke_width)}, 'stroke_opacity': 0.65}})"
+        )
+    elif kind == "bezier_path":
+        subpaths = p.get("subpaths") or [[[-1.5, 0.0], [-0.5, 1.2], [0.5, -1.2], [1.5, 0.0]]]
+        if len(subpaths) == 1:
+            pts_lit = repr([[round(float(pt[0]), 4), round(float(pt[1]), 4), 0.0] for pt in subpaths[0]])
+            method = "set_points" if len(subpaths[0]) >= 4 and len(subpaths[0]) % 4 == 0 else "set_points_smoothly"
+            lines.append(f"VMobject().{method}(np.array({pts_lit}))")
+        else:
+            sub_exprs = []
+            for sp in subpaths:
+                if len(sp) < 2:
+                    continue
+                pts_lit = repr([[round(float(pt[0]), 4), round(float(pt[1]), 4), 0.0] for pt in sp])
+                method = "set_points" if len(sp) >= 4 and len(sp) % 4 == 0 else "set_points_smoothly"
+                sub_exprs.append(f"VMobject().{method}(np.array({pts_lit}))")
+            lines.append(f"VGroup({', '.join(sub_exprs)})" if sub_exprs else "VMobject()")
     else:
         lines.append("Circle()")
     return lines
 
 
-def _clip_anim_expr(clip: AnimationClip, var_name: str) -> str:
+def _clip_anim_expr(clip: AnimationClip, var_name: str, var_map: dict[str, str] | None = None) -> str:
     p = clip.params
     t = clip.anim_type
     rf = f"rate_func=rate_functions.{clip.rate_func}"
     rt = f"run_time={_fmt_float(clip.duration)}"
 
-    if t in ("Create", "FadeIn", "Write", "GrowFromCenter", "DrawBorderThenFill", "SpinInFromNothing", "Uncreate", "FadeOut", "ShrinkToCenter"):
+    if t in ("FadeIn", "FadeOut"):
+        sx = float(p.get("shift_x", 0.0))
+        sy = float(p.get("shift_y", 0.0))
+        if abs(sx) > 1e-4 or abs(sy) > 1e-4:
+            return f"{t}({var_name}, shift=np.array([{_fmt_float(sx)}, {_fmt_float(sy)}, 0]), {rt}, {rf})"
+        return f"{t}({var_name}, {rt}, {rf})"
+    if t in ("Create", "Write", "GrowFromCenter", "DrawBorderThenFill", "SpinInFromNothing", "Uncreate", "ShrinkToCenter"):
         return f"{t}({var_name}, {rt}, {rf})"
     if t == "MoveTo":
         tx = _fmt_float(p.get("target_x", 0.0))
@@ -170,6 +218,20 @@ def _clip_anim_expr(clip: AnimationClip, var_name: str) -> str:
     if t == "SetColor":
         col = str(p.get("color", "#f43f5e"))
         return f"{var_name}.animate({rt}, {rf}).set_color({col!r})"
+    if t == "SetOpacity":
+        op = _fmt_float(p.get("opacity", 0.3))
+        return f"{var_name}.animate({rt}, {rf}).set_opacity({op})"
+    if t == "ApplyMatrix":
+        a, b = _fmt_float(p.get("a", 1.0)), _fmt_float(p.get("b", 1.0))
+        c, d = _fmt_float(p.get("c", 0.0)), _fmt_float(p.get("d", 1.0))
+        return f"{var_name}.animate({rt}, {rf}).apply_matrix([[{a}, {b}], [{c}, {d}]])"
+    if t in ("TransformTo", "ReplacementTransform"):
+        tid = str(p.get("target_id", ""))
+        tvar = var_map.get(tid) if var_map else None
+        cls_name = "Transform" if t == "TransformTo" else "ReplacementTransform"
+        if tvar:
+            return f"{cls_name}({var_name}, {tvar}.copy(), {rt}, {rf})"
+        return f"Indicate({var_name}, {rt}, {rf})"
     if t == "Indicate":
         col = str(p.get("color", "#fde047"))
         sf = _fmt_float(p.get("scale_factor", 1.2))
@@ -186,11 +248,17 @@ def _clip_anim_expr(clip: AnimationClip, var_name: str) -> str:
     return f"FadeIn({var_name}, {rt}, {rf})"
 
 
-def _clip_anim_expr_plain(clip: AnimationClip, var_name: str) -> str:
+def _clip_anim_expr_plain(clip: AnimationClip, var_name: str, var_map: dict[str, str] | None = None) -> str:
     """Variant without run_time/rate_func so self.play(a1, a2, run_time=...) can share them."""
     p = clip.params
     t = clip.anim_type
-    if t in ("Create", "FadeIn", "Write", "GrowFromCenter", "DrawBorderThenFill", "SpinInFromNothing", "Uncreate", "FadeOut", "ShrinkToCenter"):
+    if t in ("FadeIn", "FadeOut"):
+        sx = float(p.get("shift_x", 0.0))
+        sy = float(p.get("shift_y", 0.0))
+        if abs(sx) > 1e-4 or abs(sy) > 1e-4:
+            return f"{t}({var_name}, shift=np.array([{_fmt_float(sx)}, {_fmt_float(sy)}, 0]))"
+        return f"{t}({var_name})"
+    if t in ("Create", "Write", "GrowFromCenter", "DrawBorderThenFill", "SpinInFromNothing", "Uncreate", "ShrinkToCenter"):
         return f"{t}({var_name})"
     if t == "MoveTo":
         tx = _fmt_float(p.get("target_x", 0.0))
@@ -209,6 +277,20 @@ def _clip_anim_expr_plain(clip: AnimationClip, var_name: str) -> str:
     if t == "SetColor":
         col = str(p.get("color", "#f43f5e"))
         return f"{var_name}.animate.set_color({col!r})"
+    if t == "SetOpacity":
+        op = _fmt_float(p.get("opacity", 0.3))
+        return f"{var_name}.animate.set_opacity({op})"
+    if t == "ApplyMatrix":
+        a, b = _fmt_float(p.get("a", 1.0)), _fmt_float(p.get("b", 1.0))
+        c, d = _fmt_float(p.get("c", 0.0)), _fmt_float(p.get("d", 1.0))
+        return f"{var_name}.animate.apply_matrix([[{a}, {b}], [{c}, {d}]])"
+    if t in ("TransformTo", "ReplacementTransform"):
+        tid = str(p.get("target_id", ""))
+        tvar = var_map.get(tid) if var_map else None
+        cls_name = "Transform" if t == "TransformTo" else "ReplacementTransform"
+        if tvar:
+            return f"{cls_name}({var_name}, {tvar}.copy())"
+        return f"Indicate({var_name})"
     if t == "Indicate":
         col = str(p.get("color", "#fde047"))
         sf = _fmt_float(p.get("scale_factor", 1.2))
@@ -259,12 +341,22 @@ def generate_manim_code(project: Project) -> str:
 
         if obj.kind in ("text", "mathtex"):
             lines.append(f"        {var}.set_color({obj.color!r})")
-        elif obj.kind in ("line", "arrow", "axes", "function_graph"):
+        elif obj.kind in ("line", "dashed_line", "arrow", "axes", "function_graph", "arc"):
             lines.append(
                 f"        {var}.set_stroke(color={obj.color!r}, width={_fmt_float(obj.stroke_width)})"
             )
             if obj.kind == "arrow":
                 lines.append(f"        {var}.set_color({obj.color!r})")
+        elif obj.kind == "number_plane":
+            pass
+        elif obj.kind == "bezier_path":
+            lines.append(
+                f"        {var}.set_stroke(color={obj.color!r}, width={_fmt_float(obj.stroke_width)})"
+            )
+            if obj.fill_opacity > 1e-4:
+                lines.append(
+                    f"        {var}.set_fill(color={obj.fill_color!r}, opacity={_fmt_float(obj.fill_opacity)})"
+                )
         elif obj.kind == "dot":
             lines.append(f"        {var}.set_color({obj.color!r})")
         else:
@@ -330,7 +422,7 @@ def generate_manim_code(project: Project) -> str:
 
             if len(cluster) == 1:
                 c = cluster[0]
-                expr = _clip_anim_expr(c, var_map[c.object_id])
+                expr = _clip_anim_expr(c, var_map[c.object_id], var_map)
                 lines.append(f"        self.play({expr})")
                 cursor = max(cursor, c.end_time)
             else:
@@ -341,7 +433,7 @@ def generate_manim_code(project: Project) -> str:
                     for c in cluster
                 )
                 if same_window:
-                    exprs = [_clip_anim_expr_plain(c, var_map[c.object_id]) for c in cluster]
+                    exprs = [_clip_anim_expr_plain(c, var_map[c.object_id], var_map) for c in cluster]
                     rf = cluster[0].rate_func
                     rt = _fmt_float(cluster[0].duration)
                     lines.append("        self.play(")
@@ -367,7 +459,7 @@ def generate_manim_code(project: Project) -> str:
                             gap_local = c.start_time - t_cur
                             if gap_local > 0.02:
                                 steps.append(f"Wait({_fmt_float(gap_local)})")
-                            steps.append(_clip_anim_expr(c, var_map[oid]))
+                            steps.append(_clip_anim_expr(c, var_map[oid], var_map))
                             t_cur = max(t_cur, c.end_time)
                         if len(steps) == 1:
                             lines.append(f"                {steps[0]},")
