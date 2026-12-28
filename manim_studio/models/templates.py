@@ -1023,3 +1023,11 @@ TEMPLATES: dict[str, tuple[str, object]] = {
     "axes_wave": ("Axes & Cosine Wave", create_axes_wave_template),
     "geometry": ("Geometry Showcase", create_geometry_showcase_template),
 }
+
+SHOWCASE_SCRIPTS: dict[str, tuple[str, str]] = {
+    "fourier_epicycles": ("Fourier Epicycles (Heart DFT)", "fourier_epicycles_heart.py"),
+    "unit_circle": ("Unit Circle → Sine Wave (3B1B)", "unit_circle_sine_wave.py"),
+    "linear_transform": ("Linear Transformation Grid", "linear_transformation_grid.py"),
+    "riemann_sum": ("Riemann Sum Convergence", "riemann_integral_convergence.py"),
+    "lorenz_3d": ("Lorenz Strange Attractor (3D)", "lorenz_butterfly_3d.py"),
+}

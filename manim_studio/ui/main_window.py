@@ -45,7 +45,7 @@ from manim_studio.models.project import (
     SceneObject,
     new_id,
 )
-from manim_studio.models.templates import TEMPLATES, create_empty_project
+from manim_studio.models.templates import SHOWCASE_SCRIPTS, TEMPLATES, create_empty_project
 from manim_studio.ui.canvas_widget import CanvasWidget
 from manim_studio.ui.code_editor_widget import CodeEditorWidget
 from manim_studio.ui.console_widget import ConsoleWidget
@@ -118,9 +118,12 @@ class MainWindow(QMainWindow):
 
         self.project: Project = create_empty_project()
         self.project_path: Path | None = None
+        _initial_showcase: Path | None = None
         if project_path is not None:
             p = Path(project_path)
-            if p.exists():
+            if p.exists() and p.suffix == ".py":
+                _initial_showcase = p
+            elif p.exists():
                 self.project = Project.load(p)
                 self.project_path = p
 
@@ -165,7 +168,14 @@ class MainWindow(QMainWindow):
         self._build_menus_and_toolbar()
         self._connect_signals()
 
-        self._refresh_all(rerender=True)
+        self._refresh_all(rerender=_initial_showcase is None)
+        if _initial_showcase is not None:
+            self.load_showcase(_initial_showcase, auto_render=start_worker)
+        elif self.project.mode == "custom" and self.project.custom_code:
+            self.right_tabs.setCurrentWidget(self.code_editor)
+            self.code_editor.set_custom_code(self.project.custom_code, emit=True)
+            if start_worker:
+                self.run_custom_code(self.project.custom_code)
         self.statusBar().showMessage("Ready — ManimStudio initialized")
 
     def _build_ui(self) -> None:
@@ -215,6 +225,13 @@ class MainWindow(QMainWindow):
         act_new_empty.setShortcut(QKeySequence.StandardKey.New)
         act_new_empty.triggered.connect(lambda: self.load_template("empty"))
         m_file.addAction(act_new_empty)
+
+        m_showcase = m_file.addMenu("Showcase Examples (3B1B / Gallery)")
+        showcases_dir = Path(__file__).resolve().parents[2] / "examples" / "showcases"
+        for key, (label, filename) in SHOWCASE_SCRIPTS.items():
+            act = m_showcase.addAction(label)
+            sp = showcases_dir / filename
+            act.triggered.connect(lambda _c=False, path=sp: self.load_showcase(path, auto_render=True))
 
         m_new = m_file.addMenu("New from Template")
         for key, (label, _fn) in TEMPLATES.items():
@@ -737,10 +754,16 @@ class MainWindow(QMainWindow):
         self._custom_frames = frames
         self._custom_fps = fps
         self.current_time = 0.0
+        eff_dur = round(len(frames) / max(fps, 1.0), 2)
+        self.project.settings.duration = max(1.0, eff_dur)
         self.canvas.set_render_status("Ready")
         self._show_custom_frame(0.0)
         self.canvas.set_time_info(0.0, self._effective_duration(), int(round(fps)))
+        self.timeline.refresh(self.project, 0.0, self.selected_obj_id, self.selected_clip_id)
+        self.bottom_tabs.setCurrentWidget(self.timeline)
         self.statusBar().showMessage(f"Custom preview loaded: {len(frames)} frames @ {fps:.0f} fps")
+        if not self._playing and frames:
+            self.toggle_play()
 
     def _show_custom_frame(self, time_s: float) -> None:
         if not self._custom_frames:
@@ -820,11 +843,42 @@ class MainWindow(QMainWindow):
     def open_project(self) -> None:
         self._open_project_dialog("")
 
+    def load_showcase(self, path: str | Path, auto_render: bool = True) -> None:
+        p = Path(path)
+        if not p.exists():
+            QMessageBox.warning(self, "Showcase Not Found", f"File not found:\n{p}")
+            return
+        if self._playing:
+            self.toggle_play()
+        code = p.read_text(encoding="utf-8")
+        self.project = create_empty_project()
+        self.project.settings.name = p.stem.replace("_", " ").title()
+        self.project.mode = "custom"
+        self.project.custom_code = code
+        self.project_path = None
+        self._custom_frames = []
+        self.current_time = 0.0
+        self.selected_obj_id = None
+        self.selected_clip_id = None
+        self.undo_stack.clear()
+        self.right_tabs.setCurrentWidget(self.code_editor)
+        self.code_editor.set_custom_code(code, emit=True)
+        self._refresh_all(rerender=False)
+        self.statusBar().showMessage(f"Loaded showcase: {p.name}", 5000)
+        if auto_render:
+            self.run_custom_code(code)
+
     def _open_project_dialog(self, start_dir: str) -> None:
         path, _ = QFileDialog.getOpenFileName(
-            self, "Open ManimStudio Project", start_dir, "ManimStudio Project (*.mstudio.json *.json)"
+            self,
+            "Open ManimStudio Project or Script",
+            start_dir,
+            "ManimStudio / Python (*.mstudio.json *.json *.py)",
         )
         if not path:
+            return
+        if path.endswith(".py"):
+            self.load_showcase(path, auto_render=True)
             return
         try:
             self.project = Project.load(path)
@@ -835,7 +889,15 @@ class MainWindow(QMainWindow):
             self.selected_clip_id = None
             if self.render_client:
                 self.render_client.clear_cache()
-            self._refresh_all(rerender=True)
+            if self.project.mode == "custom" and self.project.custom_code:
+                self.right_tabs.setCurrentWidget(self.code_editor)
+                self.code_editor.set_custom_code(self.project.custom_code, emit=True)
+                self._refresh_all(rerender=False)
+                if self.render_client is not None:
+                    self.run_custom_code(self.project.custom_code)
+            else:
+                self.code_editor.set_mode("visual", emit=True)
+                self._refresh_all(rerender=True)
             self.statusBar().showMessage(f"Opened {path}", 4000)
         except Exception as exc:
             QMessageBox.critical(self, "Open Error", f"Could not load project:\n{exc}")
@@ -844,6 +906,8 @@ class MainWindow(QMainWindow):
         if self.project_path is None:
             self.save_project_as()
             return
+        self.project.mode = self.code_editor.mode()
+        self.project.custom_code = self.code_editor.code() if self.project.mode == "custom" else ""
         self.project.save(self.project_path)
         self.statusBar().showMessage(f"Saved {self.project_path}", 4000)
 
@@ -856,6 +920,8 @@ class MainWindow(QMainWindow):
         if not path.endswith(".json"):
             path += ".mstudio.json"
         self.project_path = Path(path)
+        self.project.mode = self.code_editor.mode()
+        self.project.custom_code = self.code_editor.code() if self.project.mode == "custom" else ""
         self.project.save(self.project_path)
         self.statusBar().showMessage(f"Saved {self.project_path}", 4000)
 

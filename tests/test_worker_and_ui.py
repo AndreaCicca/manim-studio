@@ -131,6 +131,18 @@ def test_mainwindow_starts_empty_by_default(qapp) -> None:
         win.close()
 
 
+def test_mainwindow_loads_showcase_py_script(qapp) -> None:
+    sc_path = EXAMPLES_DIR / "showcases" / "fourier_epicycles_heart.py"
+    win = MainWindow(start_worker=False, project_path=sc_path)
+    try:
+        assert win.code_editor.mode() == "custom"
+        assert "FourierEpicyclesHeart" in win.code_editor.code()
+        assert win.project.mode == "custom"
+        assert win.right_tabs.currentWidget() is win.code_editor
+    finally:
+        win.close()
+
+
 def test_mainwindow_loads_example_and_undo_redo(qapp) -> None:
     ex_path = EXAMPLES_DIR / "fourier_harmonic_synthesis.mstudio.json"
     win = MainWindow(start_worker=False, project_path=ex_path)

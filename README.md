@@ -25,7 +25,21 @@ Puoi anche aprire direttamente un progetto `.mstudio.json` da terminale:
 
 Oppure tramite `File → Open Example Project…` / `File → New from Template`.
 
-## Progetti di esempio (`examples/`)
+## Showcase Examples — stile 3Blue1Brown / Manim Gallery (`examples/showcases/`)
+
+Apribili in un click da `File → Showcase Examples (3B1B / Gallery)` oppure da terminale:
+
+```bash
+./run.sh examples/showcases/fourier_epicycles_heart.py
+```
+
+- **`fourier_epicycles_heart.py`**: epicicli di Fourier (15 armoniche via DFT reale) con `ValueTracker` + `TracedPath` che tracciano una curva a cuore.
+- **`unit_circle_sine_wave.py`**: circonferenza goniometrica che proietta in tempo reale `sin(θ)` e `cos(θ)` con linea tratteggiata sincronizzata e HUD live.
+- **`linear_transformation_grid.py`**: trasformazioni lineari di `NumberPlane` (shear, rotazione+stretch e inversa) con quadrato unitario, vettori base `î`/`ĵ` e determinante live.
+- **`riemann_integral_convergence.py`**: convergenza delle somme di Riemann con `ReplacementTransform` (`dx = 1.0 → 0.0625`) fino all'area esatta.
+- **`lorenz_butterfly_3d.py`**: attrattore strano di Lorenz in 3D (`ThreeDScene`) con 3 traiettorie caotiche integrate con RK4 e camera rotante.
+
+## Progetti visuali di esempio (`examples/`)
 
 - **`fourier_harmonic_synthesis.mstudio.json`** (14s): sintesi di un'onda quadra tramite armoniche dispari di Fourier, legenda e focus sul fenomeno di Gibbs.
 - **`solar_orbital_mechanics.mstudio.json`** (14s): orbita di trasferimento di Hohmann Terra → Marte con vettori velocità/gravità, accensione e cattura orbitale.

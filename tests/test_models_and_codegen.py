@@ -7,10 +7,13 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 from manim_studio.codegen.generator import generate_manim_code
 from manim_studio.engine.video_exporter import detect_scene_class
 from manim_studio.models.project import AnimationClip, Project, SceneObject
 from manim_studio.models.templates import (
+    SHOWCASE_SCRIPTS,
     TEMPLATES,
     create_demo_project,
     create_empty_project,
@@ -18,6 +21,7 @@ from manim_studio.models.templates import (
 )
 
 EXAMPLES_DIR = Path(__file__).resolve().parents[1] / "examples"
+SHOWCASES_DIR = EXAMPLES_DIR / "showcases"
 
 
 def test_project_roundtrip_serialization(tmp_path: Path) -> None:
@@ -30,6 +34,18 @@ def test_project_roundtrip_serialization(tmp_path: Path) -> None:
     assert len(loaded.objects) == len(proj.objects)
     assert len(loaded.clips) == len(proj.clips)
     assert loaded.content_hash() == proj.content_hash()
+
+
+def test_project_custom_mode_roundtrip(tmp_path: Path) -> None:
+    proj = create_empty_project()
+    proj.mode = "custom"
+    proj.custom_code = "from manim import *\nclass Demo(Scene):\n    def construct(self):\n        pass\n"
+    path = tmp_path / "custom.mstudio.json"
+    proj.save(path)
+
+    loaded = Project.load(path)
+    assert loaded.mode == "custom"
+    assert loaded.custom_code == proj.custom_code
 
 
 def test_codegen_syntax_for_all_templates_and_examples() -> None:
@@ -113,3 +129,42 @@ def test_manim_cli_renders_generated_demo(tmp_path: Path) -> None:
 
 def test_manim_cli_renders_complex_fourier_example(tmp_path: Path) -> None:
     _render_manim_cli(create_fourier_synthesis_project(), tmp_path, "fourier")
+
+
+@pytest.mark.parametrize("key,entry", list(SHOWCASE_SCRIPTS.items()))
+def test_manim_cli_renders_showcase_scripts(tmp_path: Path, key: str, entry: tuple[str, str]) -> None:
+    _label, filename = entry
+    script = SHOWCASES_DIR / filename
+    assert script.exists(), f"Missing showcase script: {script}"
+    code = script.read_text(encoding="utf-8")
+    ast.parse(code)
+    scene_name = detect_scene_class(code)
+    assert scene_name != ""
+    media_dir = tmp_path / f"media_{key}"
+
+    res = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "manim",
+            "render",
+            "-ql",
+            "-r",
+            "320,180",
+            "--fps",
+            "8",
+            "--progress_bar",
+            "none",
+            "--media_dir",
+            str(media_dir),
+            str(script),
+            scene_name,
+        ],
+        capture_output=True,
+        text=True,
+        timeout=180,
+    )
+    assert res.returncode == 0, f"Showcase {filename} failed:\nSTDOUT:\n{res.stdout}\nSTDERR:\n{res.stderr}"
+    mp4s = [p for p in media_dir.rglob("*.mp4") if "partial_movie_files" not in p.parts]
+    assert len(mp4s) >= 1
+    assert mp4s[0].stat().st_size > 1024

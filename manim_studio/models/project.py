@@ -528,6 +528,8 @@ class Project:
     settings: ProjectSettings = field(default_factory=ProjectSettings)
     objects: list[SceneObject] = field(default_factory=list)
     clips: list[AnimationClip] = field(default_factory=list)
+    mode: str = "visual"  # "visual" | "custom"
+    custom_code: str = ""
 
     def get_object(self, object_id: str | None) -> SceneObject | None:
         if not object_id:
@@ -559,6 +561,8 @@ class Project:
     def to_dict(self) -> dict[str, Any]:
         return {
             "version": 1,
+            "mode": self.mode,
+            "custom_code": self.custom_code,
             "settings": self.settings.to_dict(),
             "objects": [o.to_dict() for o in self.objects],
             "clips": [c.to_dict() for c in self.clips],
@@ -569,7 +573,13 @@ class Project:
         settings = ProjectSettings.from_dict(data.get("settings", {}))
         objects = [SceneObject.from_dict(o) for o in data.get("objects", [])]
         clips = [AnimationClip.from_dict(c) for c in data.get("clips", [])]
-        return cls(settings=settings, objects=objects, clips=clips)
+        return cls(
+            settings=settings,
+            objects=objects,
+            clips=clips,
+            mode=str(data.get("mode", "visual")),
+            custom_code=str(data.get("custom_code", "")),
+        )
 
     def content_hash(self) -> str:
         payload = json.dumps(self.to_dict(), sort_keys=True, separators=(",", ":"))

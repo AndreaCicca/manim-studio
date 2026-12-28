@@ -289,6 +289,10 @@ class CodeEditorWidget(QWidget):
     def load_visual_into_custom(self) -> None:
         self.editor.setPlainText(self._last_visual_code)
 
+    def set_custom_code(self, code: str, emit: bool = False) -> None:
+        self.set_mode("custom", emit=emit)
+        self.editor.setPlainText(code)
+
     def _insert_snippet(self, idx: int) -> None:
         if idx <= 0 or self._mode != "custom":
             return
