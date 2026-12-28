@@ -1,0 +1,28 @@
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Python cache & packaging
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Manim & video outputs
+media/
+*.mp4
+*.mov
+*.gif
+*.webm
+*.log
+
+# OS & editor files
+.DS_Store
+.vscode/
+.idea/

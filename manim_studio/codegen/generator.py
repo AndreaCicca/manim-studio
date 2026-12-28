@@ -1,0 +1,374 @@
+"""Generate standalone runnable Manim CE Python code from a Project."""
+
+from __future__ import annotations
+
+import keyword
+import re
+from typing import Any
+
+from manim_studio.models.project import AnimationClip, Project, SceneObject
+
+SAFE_MATH_NAMES = {"sin", "cos", "tan", "exp", "log", "sqrt", "abs", "pi", "e"}
+
+
+def _sanitize_var_name(name: str, fallback: str, used: set[str]) -> str:
+    cleaned = re.sub(r"[^a-zA-Z0-9_]", "_", name.strip().lower())
+    cleaned = re.sub(r"_+", "_", cleaned).strip("_")
+    if not cleaned or cleaned[0].isdigit() or keyword.iskeyword(cleaned):
+        cleaned = fallback
+    candidate = cleaned
+    counter = 2
+    while candidate in used:
+        candidate = f"{cleaned}_{counter}"
+        counter += 1
+    used.add(candidate)
+    return candidate
+
+
+def _fmt_float(val: Any) -> str:
+    f = float(val)
+    if abs(f) < 1e-9:
+        return "0.0"
+    s = f"{f:.3f}".rstrip("0").rstrip(".")
+    if "." not in s:
+        s += ".0"
+    return s
+
+
+def _normalize_expr(expr: str) -> str:
+    expr = (expr or "sin(x)").strip()
+    mapping = {
+        "sin": "np.sin",
+        "cos": "np.cos",
+        "tan": "np.tan",
+        "exp": "np.exp",
+        "log": "np.log",
+        "sqrt": "np.sqrt",
+        "abs": "np.abs",
+        "pi": "np.pi",
+        "e": "np.e",
+    }
+    # Replace standalone math identifiers not already prefixed with np.
+    def repl(match: re.Match[str]) -> str:
+        prefix = match.group(1) or ""
+        token = match.group(2)
+        if prefix == ".":
+            return match.group(0)
+        return mapping.get(token, token)
+
+    return re.sub(r"(\.)?\b(sin|cos|tan|exp|log|sqrt|abs|pi|e)\b", repl, expr)
+
+
+def _object_expr(obj: SceneObject) -> list[str]:
+    p = obj.params
+    kind = obj.kind
+    lines: list[str] = []
+
+    if kind == "circle":
+        lines.append(f"Circle(radius={_fmt_float(p.get('radius', 1.0))})")
+    elif kind == "square":
+        lines.append(f"Square(side_length={_fmt_float(p.get('side_length', 1.8))})")
+    elif kind == "rectangle":
+        lines.append(
+            f"Rectangle(width={_fmt_float(p.get('width', 2.6))}, "
+            f"height={_fmt_float(p.get('height', 1.5))})"
+        )
+    elif kind == "rounded_rectangle":
+        lines.append(
+            f"RoundedRectangle(width={_fmt_float(p.get('width', 2.8))}, "
+            f"height={_fmt_float(p.get('height', 1.4))}, "
+            f"corner_radius={_fmt_float(p.get('corner_radius', 0.25))})"
+        )
+    elif kind == "triangle":
+        lines.append("Triangle()")
+    elif kind == "regular_polygon":
+        n = max(3, int(p.get("n", 6)))
+        radius = _fmt_float(p.get("radius", 1.1))
+        lines.append(f"RegularPolygon(n={n}, radius={radius})")
+    elif kind == "star":
+        n = max(3, int(p.get("n", 5)))
+        outer_r = _fmt_float(p.get("outer_radius", 1.1))
+        inner_r = _fmt_float(p.get("inner_radius", 0.5))
+        lines.append(f"Star(n={n}, outer_radius={outer_r}, inner_radius={inner_r})")
+    elif kind == "annulus":
+        lines.append(
+            f"Annulus(inner_radius={_fmt_float(p.get('inner_radius', 0.6))}, "
+            f"outer_radius={_fmt_float(p.get('outer_radius', 1.1))})"
+        )
+    elif kind == "dot":
+        lines.append(
+            f"Dot(radius={_fmt_float(p.get('radius', 0.14))}, color={obj.color!r})"
+        )
+    elif kind == "line":
+        sx = _fmt_float(p.get("start_x", -1.5))
+        sy = _fmt_float(p.get("start_y", -0.5))
+        ex = _fmt_float(p.get("end_x", 1.5))
+        ey = _fmt_float(p.get("end_y", 0.5))
+        lines.append(f"Line([{sx}, {sy}, 0], [{ex}, {ey}, 0])")
+    elif kind == "arrow":
+        sx = _fmt_float(p.get("start_x", -1.4))
+        sy = _fmt_float(p.get("start_y", 0.0))
+        ex = _fmt_float(p.get("end_x", 1.4))
+        ey = _fmt_float(p.get("end_y", 0.0))
+        buff = _fmt_float(p.get("buff", 0.0))
+        lines.append(f"Arrow([{sx}, {sy}, 0], [{ex}, {ey}, 0], buff={buff})")
+    elif kind == "axes":
+        lines.append(
+            "Axes("
+            f"x_range=[{_fmt_float(p.get('x_min', -3.0))}, {_fmt_float(p.get('x_max', 3.0))}, {_fmt_float(p.get('x_step', 1.0))}], "
+            f"y_range=[{_fmt_float(p.get('y_min', -2.0))}, {_fmt_float(p.get('y_max', 2.0))}, {_fmt_float(p.get('y_step', 1.0))}], "
+            f"x_length={_fmt_float(p.get('x_length', 7.0))}, "
+            f"y_length={_fmt_float(p.get('y_length', 4.0))}, "
+            "tips=True)"
+        )
+    elif kind == "function_graph":
+        expr = _normalize_expr(str(p.get("expression", "sin(x)")))
+        xmin = _fmt_float(p.get("x_min", -3.14))
+        xmax = _fmt_float(p.get("x_max", 3.14))
+        xscale = _fmt_float(p.get("x_scale", 1.0))
+        yscale = _fmt_float(p.get("y_scale", 1.0))
+        lines.append(
+            f"FunctionGraph(lambda x: ({expr}) * {yscale}, x_range=[{xmin}, {xmax}, 0.05]).stretch({xscale}, 0)"
+        )
+    elif kind == "text":
+        txt = repr(str(p.get("text", "Text")))
+        fs = _fmt_float(p.get("font_size", 48))
+        font = str(p.get("font", "")).strip()
+        font_arg = f", font={font!r}" if font else ""
+        lines.append(f"Text({txt}, font_size={fs}{font_arg})")
+    elif kind == "mathtex":
+        tex = repr(str(p.get("latex", r"e^{i\pi} + 1 = 0")))
+        fs = _fmt_float(p.get("font_size", 52))
+        lines.append(f"MathTex({tex}, font_size={fs})")
+    else:
+        lines.append("Circle()")
+    return lines
+
+
+def _clip_anim_expr(clip: AnimationClip, var_name: str) -> str:
+    p = clip.params
+    t = clip.anim_type
+    rf = f"rate_func=rate_functions.{clip.rate_func}"
+    rt = f"run_time={_fmt_float(clip.duration)}"
+
+    if t in ("Create", "FadeIn", "Write", "GrowFromCenter", "DrawBorderThenFill", "SpinInFromNothing", "Uncreate", "FadeOut", "ShrinkToCenter"):
+        return f"{t}({var_name}, {rt}, {rf})"
+    if t == "MoveTo":
+        tx = _fmt_float(p.get("target_x", 0.0))
+        ty = _fmt_float(p.get("target_y", 0.0))
+        return f"{var_name}.animate({rt}, {rf}).move_to([{tx}, {ty}, 0])"
+    if t == "Shift":
+        dx = _fmt_float(p.get("dx", 1.0))
+        dy = _fmt_float(p.get("dy", 0.0))
+        return f"{var_name}.animate({rt}, {rf}).shift([{dx}, {dy}, 0])"
+    if t == "ScaleTo":
+        factor = _fmt_float(p.get("factor", 1.5))
+        return f"{var_name}.animate({rt}, {rf}).scale({factor})"
+    if t == "RotateBy":
+        angle = _fmt_float(p.get("angle", 90.0))
+        return f"Rotate({var_name}, angle={angle} * DEGREES, {rt}, {rf})"
+    if t == "SetColor":
+        col = str(p.get("color", "#f43f5e"))
+        return f"{var_name}.animate({rt}, {rf}).set_color({col!r})"
+    if t == "Indicate":
+        col = str(p.get("color", "#fde047"))
+        sf = _fmt_float(p.get("scale_factor", 1.2))
+        return f"Indicate({var_name}, color={col!r}, scale_factor={sf}, {rt}, {rf})"
+    if t == "Circumscribe":
+        col = str(p.get("color", "#fde047"))
+        return f"Circumscribe({var_name}, color={col!r}, {rt}, {rf})"
+    if t == "Flash":
+        col = str(p.get("color", "#fde047"))
+        return f"Flash({var_name}, color={col!r}, {rt}, {rf})"
+    if t == "Wiggle":
+        sv = _fmt_float(p.get("scale_value", 1.15))
+        return f"Wiggle({var_name}, scale_value={sv}, {rt}, {rf})"
+    return f"FadeIn({var_name}, {rt}, {rf})"
+
+
+def _clip_anim_expr_plain(clip: AnimationClip, var_name: str) -> str:
+    """Variant without run_time/rate_func so self.play(a1, a2, run_time=...) can share them."""
+    p = clip.params
+    t = clip.anim_type
+    if t in ("Create", "FadeIn", "Write", "GrowFromCenter", "DrawBorderThenFill", "SpinInFromNothing", "Uncreate", "FadeOut", "ShrinkToCenter"):
+        return f"{t}({var_name})"
+    if t == "MoveTo":
+        tx = _fmt_float(p.get("target_x", 0.0))
+        ty = _fmt_float(p.get("target_y", 0.0))
+        return f"{var_name}.animate.move_to([{tx}, {ty}, 0])"
+    if t == "Shift":
+        dx = _fmt_float(p.get("dx", 1.0))
+        dy = _fmt_float(p.get("dy", 0.0))
+        return f"{var_name}.animate.shift([{dx}, {dy}, 0])"
+    if t == "ScaleTo":
+        factor = _fmt_float(p.get("factor", 1.5))
+        return f"{var_name}.animate.scale({factor})"
+    if t == "RotateBy":
+        angle = _fmt_float(p.get("angle", 90.0))
+        return f"Rotate({var_name}, angle={angle} * DEGREES)"
+    if t == "SetColor":
+        col = str(p.get("color", "#f43f5e"))
+        return f"{var_name}.animate.set_color({col!r})"
+    if t == "Indicate":
+        col = str(p.get("color", "#fde047"))
+        sf = _fmt_float(p.get("scale_factor", 1.2))
+        return f"Indicate({var_name}, color={col!r}, scale_factor={sf})"
+    if t == "Circumscribe":
+        col = str(p.get("color", "#fde047"))
+        return f"Circumscribe({var_name}, color={col!r})"
+    if t == "Flash":
+        col = str(p.get("color", "#fde047"))
+        return f"Flash({var_name}, color={col!r})"
+    if t == "Wiggle":
+        sv = _fmt_float(p.get("scale_value", 1.15))
+        return f"Wiggle({var_name}, scale_value={sv})"
+    return f"FadeIn({var_name})"
+
+
+def generate_manim_code(project: Project) -> str:
+    """Generate clean, standalone Manim CE Python code from a visual Project."""
+    lines: list[str] = [
+        "from manim import *",
+        "import numpy as np",
+        "",
+        "",
+        "class MainScene(Scene):",
+        "    def construct(self):",
+        f"        self.camera.background_color = {project.settings.background_color!r}",
+    ]
+
+    visible_objects = [o for o in project.objects if o.visible]
+    visible_objects.sort(key=lambda o: o.z_index)
+
+    if not visible_objects:
+        lines.append("        self.wait(1.0)")
+        return "\n".join(lines) + "\n"
+
+    lines.append("")
+    lines.append("        # --- Scene Objects ---")
+
+    used_names: set[str] = {"self", "np", "x"}
+    var_map: dict[str, str] = {}
+    initially_visible_vars: list[str] = []
+
+    for idx, obj in enumerate(visible_objects, start=1):
+        var = _sanitize_var_name(obj.name, f"{obj.kind}_{idx}", used_names)
+        var_map[obj.id] = var
+        ctor = _object_expr(obj)[0]
+        lines.append(f"        {var} = {ctor}")
+
+        if obj.kind in ("text", "mathtex"):
+            lines.append(f"        {var}.set_color({obj.color!r})")
+        elif obj.kind in ("line", "arrow", "axes", "function_graph"):
+            lines.append(
+                f"        {var}.set_stroke(color={obj.color!r}, width={_fmt_float(obj.stroke_width)})"
+            )
+            if obj.kind == "arrow":
+                lines.append(f"        {var}.set_color({obj.color!r})")
+        elif obj.kind == "dot":
+            lines.append(f"        {var}.set_color({obj.color!r})")
+        else:
+            lines.append(
+                f"        {var}.set_stroke(color={obj.color!r}, width={_fmt_float(obj.stroke_width)})"
+            )
+            lines.append(
+                f"        {var}.set_fill(color={obj.fill_color!r}, opacity={_fmt_float(obj.fill_opacity)})"
+            )
+
+        if abs(obj.scale - 1.0) > 1e-4:
+            lines.append(f"        {var}.scale({_fmt_float(obj.scale)})")
+        if abs(obj.rotation) > 1e-4:
+            lines.append(f"        {var}.rotate({_fmt_float(obj.rotation)} * DEGREES)")
+        if abs(obj.x) > 1e-4 or abs(obj.y) > 1e-4:
+            lines.append(
+                f"        {var}.move_to([{_fmt_float(obj.x)}, {_fmt_float(obj.y)}, 0])"
+            )
+        if obj.z_index != 0:
+            lines.append(f"        {var}.set_z_index({obj.z_index})")
+        if abs(obj.opacity - 1.0) > 1e-4:
+            lines.append(f"        {var}.set_opacity({_fmt_float(obj.opacity)})")
+
+        if obj.initially_visible:
+            initially_visible_vars.append(var)
+
+    if initially_visible_vars:
+        lines.append("")
+        lines.append(f"        self.add({', '.join(initially_visible_vars)})")
+
+    active_clips = sorted(
+        [c for c in project.clips if c.object_id in var_map],
+        key=lambda c: (c.start_time, c.end_time),
+    )
+
+    lines.append("")
+    lines.append("        # --- Timeline Animations ---")
+
+    cursor = 0.0
+    if active_clips:
+        # Cluster overlapping clips into connected time intervals.
+        clusters: list[list[AnimationClip]] = []
+        current_cluster: list[AnimationClip] = [active_clips[0]]
+        cluster_end = active_clips[0].end_time
+
+        for clip in active_clips[1:]:
+            if clip.start_time < cluster_end - 1e-4:
+                current_cluster.append(clip)
+                cluster_end = max(cluster_end, clip.end_time)
+            else:
+                clusters.append(current_cluster)
+                current_cluster = [clip]
+                cluster_end = clip.end_time
+        clusters.append(current_cluster)
+
+        for cluster in clusters:
+            c_start = min(c.start_time for c in cluster)
+            c_end = max(c.end_time for c in cluster)
+            gap = c_start - cursor
+            if gap > 0.02:
+                lines.append(f"        self.wait({_fmt_float(gap)})")
+                cursor = c_start
+
+            if len(cluster) == 1:
+                c = cluster[0]
+                expr = _clip_anim_expr(c, var_map[c.object_id])
+                lines.append(f"        self.play({expr})")
+                cursor = max(cursor, c.end_time)
+            else:
+                same_window = all(
+                    abs(c.start_time - c_start) < 1e-3
+                    and abs(c.duration - cluster[0].duration) < 1e-3
+                    and c.rate_func == cluster[0].rate_func
+                    for c in cluster
+                )
+                if same_window:
+                    exprs = [_clip_anim_expr_plain(c, var_map[c.object_id]) for c in cluster]
+                    rf = cluster[0].rate_func
+                    rt = _fmt_float(cluster[0].duration)
+                    lines.append("        self.play(")
+                    for e in exprs:
+                        lines.append(f"            {e},")
+                    lines.append(f"            run_time={rt},")
+                    lines.append(f"            rate_func=rate_functions.{rf},")
+                    lines.append("        )")
+                else:
+                    lines.append("        self.play(")
+                    lines.append("            AnimationGroup(")
+                    for c in cluster:
+                        offset = max(0.0, c.start_time - c_start)
+                        anim_e = _clip_anim_expr(c, var_map[c.object_id])
+                        if offset > 0.02:
+                            lines.append(
+                                f"                Succession(Wait({_fmt_float(offset)}), {anim_e}),"
+                            )
+                        else:
+                            lines.append(f"                {anim_e},")
+                    lines.append("                lag_ratio=0.0,")
+                    lines.append("            )")
+                    lines.append("        )")
+                cursor = max(cursor, c_end)
+
+    trailing = project.settings.duration - cursor
+    if trailing > 0.05:
+        lines.append(f"        self.wait({_fmt_float(trailing)})")
+
+    return "\n".join(lines) + "\n"

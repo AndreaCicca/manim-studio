@@ -1,0 +1,844 @@
+"""Main IDE Window assembling Library, Canvas, Inspector, Code Editor, Timeline & Console."""
+
+from __future__ import annotations
+
+import copy
+from pathlib import Path
+from typing import Any
+
+from PySide6.QtCore import Qt, QTimer
+from PySide6.QtGui import QAction, QImage, QKeySequence, QUndoStack
+from PySide6.QtWidgets import (
+    QComboBox,
+    QDialog,
+    QDialogButtonBox,
+    QDockWidget,
+    QFileDialog,
+    QFormLayout,
+    QLabel,
+    QLineEdit,
+    QMainWindow,
+    QMessageBox,
+    QTabWidget,
+    QToolBar,
+    QVBoxLayout,
+)
+
+from manim_studio.codegen.generator import generate_manim_code
+from manim_studio.engine.render_client import ManimRenderClient
+from manim_studio.engine.video_exporter import VideoExporter
+from manim_studio.models.commands import (
+    AddClipCommand,
+    AddObjectCommand,
+    RemoveClipCommand,
+    RemoveObjectCommand,
+    ReorderObjectsCommand,
+    UpdateClipCommand,
+    UpdateObjectCommand,
+    UpdateSettingsCommand,
+)
+from manim_studio.models.project import (
+    OBJECT_CATALOG,
+    QUALITY_PRESETS,
+    AnimationClip,
+    Project,
+    SceneObject,
+    new_id,
+)
+from manim_studio.models.templates import TEMPLATES, create_demo_project
+from manim_studio.ui.canvas_widget import CanvasWidget
+from manim_studio.ui.code_editor_widget import CodeEditorWidget
+from manim_studio.ui.console_widget import ConsoleWidget
+from manim_studio.ui.inspector_widget import InspectorWidget
+from manim_studio.ui.library_widget import LibraryWidget
+from manim_studio.ui.timeline_widget import TimelineWidget
+
+
+class _ExportDialog(QDialog):
+    def __init__(self, default_name: str, parent=None) -> None:
+        super().__init__(parent)
+        self.setWindowTitle("Export Manim Animation")
+        self.setMinimumWidth(420)
+        vl = QVBoxLayout(self)
+        form = QFormLayout()
+
+        self.ed_path = QLineEdit(str(Path.home() / "Desktop" / f"{default_name}.mp4"))
+        form.addRow("Output File", self.ed_path)
+
+        btn_browse = QAction("Browse…", self)
+        self.ed_path.addAction(btn_browse, QLineEdit.ActionPosition.TrailingPosition)
+        btn_browse.triggered.connect(self._browse)
+
+        self.cb_format = QComboBox()
+        self.cb_format.addItem("MP4 Video", "mp4")
+        self.cb_format.addItem("Animated GIF", "gif")
+        self.cb_format.currentIndexChanged.connect(self._sync_ext)
+        form.addRow("Format", self.cb_format)
+
+        self.cb_quality = QComboBox()
+        for label, flag in QUALITY_PRESETS:
+            self.cb_quality.addItem(label, flag)
+        self.cb_quality.setCurrentIndex(1)
+        form.addRow("Quality", self.cb_quality)
+
+        vl.addLayout(form)
+        vl.addWidget(QLabel("Note: Export renders the current Code Editor script (Visual Sync or Custom IDE)."))
+
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+        buttons.button(QDialogButtonBox.StandardButton.Ok).setText("Export")
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        vl.addWidget(buttons)
+
+    def _sync_ext(self) -> None:
+        ext = self.cb_format.currentData()
+        p = Path(self.ed_path.text())
+        self.ed_path.setText(str(p.with_suffix(f".{ext}")))
+
+    def _browse(self) -> None:
+        ext = self.cb_format.currentData()
+        filt = "MP4 Video (*.mp4)" if ext == "mp4" else "GIF Animation (*.gif)"
+        path, _ = QFileDialog.getSaveFileName(self, "Save Output", self.ed_path.text(), filt)
+        if path:
+            self.ed_path.setText(path)
+
+    def values(self) -> tuple[str, str, bool]:
+        return (
+            self.ed_path.text().strip(),
+            str(self.cb_quality.currentData()),
+            self.cb_format.currentData() == "gif",
+        )
+
+
+class MainWindow(QMainWindow):
+    def __init__(self, start_worker: bool = True) -> None:
+        super().__init__()
+        self.setWindowTitle("ManimStudio — Manim Video-Editor IDE")
+        self.resize(1480, 900)
+
+        self.project: Project = create_demo_project()
+        self.project_path: Path | None = None
+        self.undo_stack = QUndoStack(self)
+        self.current_time: float = 2.8
+        self.selected_obj_id: str | None = self.project.objects[0].id if self.project.objects else None
+        self.selected_clip_id: str | None = None
+        self._playing: bool = False
+        self._loop: bool = True
+        self._preview_height: int = 360
+        self._custom_mode: bool = False
+        self._custom_frames: list[str] = []
+        self._custom_fps: float = 15.0
+        self._last_warnings: set[str] = set()
+
+        # Render engine
+        self.render_client: ManimRenderClient | None = None
+        if start_worker:
+            self.render_client = ManimRenderClient(self)
+            self.render_client.frame_ready.connect(self._on_frame_ready)
+            self.render_client.render_error.connect(self._on_render_error)
+            self.render_client.worker_status.connect(self._on_worker_status)
+            self.render_client.log_message.connect(lambda m: self.console.append_line(m, False))
+
+        self.exporter = VideoExporter(self)
+        self.exporter.log_output.connect(self._on_export_log)
+        self.exporter.progress_changed.connect(self._on_export_progress)
+        self.exporter.export_finished.connect(self._on_export_finished)
+        self.exporter.preview_ready.connect(self._on_custom_preview_ready)
+
+        # Throttled live-drag render timer
+        self._drag_render_timer = QTimer(self)
+        self._drag_render_timer.setSingleShot(True)
+        self._drag_render_timer.setInterval(65)
+        self._drag_render_timer.timeout.connect(self._request_current_frame)
+
+        # Playback timer
+        self._play_timer = QTimer(self)
+        self._play_timer.timeout.connect(self._on_play_tick)
+
+        self._build_ui()
+        self._build_menus_and_toolbar()
+        self._connect_signals()
+
+        self._refresh_all(rerender=True)
+        self.statusBar().showMessage("Ready — ManimStudio initialized")
+
+    def _build_ui(self) -> None:
+        # Center: Manim Canvas
+        self.canvas = CanvasWidget(self)
+        self.setCentralWidget(self.canvas)
+
+        # Left Dock: Library & Outliner
+        self.library = LibraryWidget(self)
+        dock_left = QDockWidget("Library & Layers", self)
+        dock_left.setObjectName("DockLibrary")
+        dock_left.setWidget(self.library)
+        dock_left.setMinimumWidth(220)
+        dock_left.setMaximumWidth(320)
+        self.addDockWidget(Qt.DockWidgetArea.LeftDockWidgetArea, dock_left)
+
+        # Right Dock: Tabbed Inspector & Code Editor
+        self.inspector = InspectorWidget(self)
+        self.code_editor = CodeEditorWidget(self)
+        self.right_tabs = QTabWidget()
+        self.right_tabs.addTab(self.inspector, "Inspector")
+        self.right_tabs.addTab(self.code_editor, "Code IDE")
+        dock_right = QDockWidget("Inspector / Code", self)
+        dock_right.setObjectName("DockInspector")
+        dock_right.setWidget(self.right_tabs)
+        dock_right.setMinimumWidth(300)
+        self.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, dock_right)
+
+        # Bottom Dock: Timeline & Render Console
+        self.timeline = TimelineWidget(self)
+        self.console = ConsoleWidget(self)
+        self.bottom_tabs = QTabWidget()
+        self.bottom_tabs.addTab(self.timeline, "Timeline")
+        self.bottom_tabs.addTab(self.console, "Render Console")
+        dock_bottom = QDockWidget("Timeline & Output", self)
+        dock_bottom.setObjectName("DockTimeline")
+        dock_bottom.setWidget(self.bottom_tabs)
+        dock_bottom.setMinimumHeight(210)
+        self.addDockWidget(Qt.DockWidgetArea.BottomDockWidgetArea, dock_bottom)
+
+    def _build_menus_and_toolbar(self) -> None:
+        mb = self.menuBar()
+
+        # File Menu
+        m_file = mb.addMenu("&File")
+        m_new = m_file.addMenu("New from Template")
+        for key, (label, _fn) in TEMPLATES.items():
+            act = m_new.addAction(label)
+            act.triggered.connect(lambda _c=False, k=key: self.load_template(k))
+
+        act_open = QAction("Open Project…", self)
+        act_open.setShortcut(QKeySequence.StandardKey.Open)
+        act_open.triggered.connect(self.open_project)
+        m_file.addAction(act_open)
+
+        act_save = QAction("Save Project", self)
+        act_save.setShortcut(QKeySequence.StandardKey.Save)
+        act_save.triggered.connect(self.save_project)
+        m_file.addAction(act_save)
+
+        act_save_as = QAction("Save Project As…", self)
+        act_save_as.setShortcut(QKeySequence("Ctrl+Shift+S"))
+        act_save_as.triggered.connect(self.save_project_as)
+        m_file.addAction(act_save_as)
+
+        m_file.addSeparator()
+        act_export_py = QAction("Export Manim Script (.py)…", self)
+        act_export_py.triggered.connect(self.export_python_script)
+        m_file.addAction(act_export_py)
+
+        act_export_vid = QAction("Export Video (MP4/GIF)…", self)
+        act_export_vid.setShortcut(QKeySequence("Ctrl+E"))
+        act_export_vid.triggered.connect(self.export_video_dialog)
+        m_file.addAction(act_export_vid)
+
+        # Edit Menu
+        m_edit = mb.addMenu("&Edit")
+        act_undo = self.undo_stack.createUndoAction(self, "Undo")
+        act_undo.setShortcut(QKeySequence.StandardKey.Undo)
+        m_edit.addAction(act_undo)
+
+        act_redo = self.undo_stack.createRedoAction(self, "Redo")
+        act_redo.setShortcut(QKeySequence.StandardKey.Redo)
+        m_edit.addAction(act_redo)
+
+        m_edit.addSeparator()
+        act_dup = QAction("Duplicate Selected Object", self)
+        act_dup.setShortcut(QKeySequence("Ctrl+D"))
+        act_dup.triggered.connect(lambda: self.selected_obj_id and self.duplicate_object(self.selected_obj_id))
+        m_edit.addAction(act_dup)
+
+        act_del = QAction("Delete Selected", self)
+        act_del.setShortcut(QKeySequence.StandardKey.Delete)
+        act_del.triggered.connect(self.delete_selected)
+        m_edit.addAction(act_del)
+
+        # Render Menu
+        m_render = mb.addMenu("&Render")
+        act_run = QAction("Run Custom Code Preview", self)
+        act_run.setShortcut(QKeySequence("F5"))
+        act_run.triggered.connect(self._on_f5_run)
+        m_render.addAction(act_run)
+
+        act_play = QAction("Play / Pause", self)
+        act_play.setShortcut(QKeySequence(Qt.Key.Key_Space))
+        act_play.triggered.connect(self._toggle_play_shortcut)
+        m_render.addAction(act_play)
+
+        act_left = QAction("Previous Frame", self)
+        act_left.setShortcut(QKeySequence(Qt.Key.Key_Left))
+        act_left.triggered.connect(lambda: self.step_frame(-1))
+        m_render.addAction(act_left)
+
+        act_right = QAction("Next Frame", self)
+        act_right.setShortcut(QKeySequence(Qt.Key.Key_Right))
+        act_right.triggered.connect(lambda: self.step_frame(1))
+        m_render.addAction(act_right)
+
+        # Top Toolbar
+        tb = QToolBar("Main Toolbar", self)
+        tb.setMovable(False)
+        self.addToolBar(Qt.ToolBarArea.TopToolBarArea, tb)
+        tb.addAction(act_open)
+        tb.addAction(act_save)
+        tb.addSeparator()
+        tb.addAction(act_undo)
+        tb.addAction(act_redo)
+        tb.addSeparator()
+        act_fit_tl = QAction("Fit Timeline", self)
+        act_fit_tl.triggered.connect(self.timeline.fit_timeline)
+        tb.addAction(act_fit_tl)
+        tb.addAction(act_run)
+        tb.addAction(act_export_vid)
+
+    def _connect_signals(self) -> None:
+        # Library
+        self.library.add_object_requested.connect(self.add_object)
+        self.library.object_selected.connect(self.select_object)
+        self.library.delete_object_requested.connect(self.delete_object)
+        self.library.duplicate_object_requested.connect(self.duplicate_object)
+        self.library.move_layer_requested.connect(self.move_layer)
+
+        # Canvas Surface
+        s = self.canvas.surface
+        s.object_selected.connect(self.select_object)
+        s.object_transform_preview.connect(self._on_canvas_transform_preview)
+        s.object_transform_committed.connect(self._on_canvas_transform_committed)
+        s.object_text_edited.connect(self._on_canvas_text_edited)
+        s.request_add_animation.connect(lambda oid, a: self.add_clip(oid, a, self.current_time))
+        s.request_duplicate.connect(self.duplicate_object)
+        s.request_delete.connect(self.delete_object)
+        s.request_z_change.connect(self.move_layer)
+        s.request_reset_transform.connect(self.reset_object_transform)
+
+        # Canvas Transport
+        self.canvas.play_toggled.connect(self.toggle_play)
+        self.canvas.seek_requested.connect(self.seek)
+        self.canvas.step_frame.connect(self.step_frame)
+        self.canvas.loop_toggled.connect(self._set_loop)
+        self.canvas.preview_quality_changed.connect(self._set_preview_height)
+        self.canvas.back_to_visual_requested.connect(lambda: self.code_editor.set_mode("visual", emit=True))
+
+        # Timeline
+        self.timeline.seek_requested.connect(self.seek)
+        self.timeline.object_selected.connect(self.select_object)
+        self.timeline.clip_selected.connect(self.select_clip)
+        self.timeline.toggle_visibility.connect(self.toggle_object_visibility)
+        self.timeline.toggle_lock.connect(self.toggle_object_lock)
+        self.timeline.add_clip_requested.connect(self.add_clip)
+        self.timeline.clip_update_committed.connect(self._on_clip_update_committed)
+        self.timeline.clip_delete_requested.connect(self.delete_clip)
+        self.timeline.clip_duplicate_requested.connect(self.duplicate_clip)
+        self.timeline.duration_changed.connect(self._on_duration_changed)
+
+        # Inspector
+        self.inspector.object_edited.connect(self._on_inspector_obj_edited)
+        self.inspector.clip_edited.connect(self._on_inspector_clip_edited)
+        self.inspector.settings_edited.connect(self._on_inspector_settings_edited)
+
+        # Code Editor
+        self.code_editor.mode_changed.connect(self._on_editor_mode_changed)
+        self.code_editor.run_custom_code.connect(self.run_custom_code)
+        self.code_editor.reset_from_visual.connect(self.code_editor.load_visual_into_custom)
+
+        # Console
+        self.console.cancel_requested.connect(self.exporter.cancel)
+
+    # ---- Notifications & Refresh ----
+    def _on_project_mutated(self, reason: str) -> None:
+        if reason.startswith("object_added:"):
+            oid = reason.split(":", 1)[1]
+            if self.project.get_object(oid) is not None:
+                self.selected_obj_id = oid
+        elif reason.startswith("clip_added:"):
+            cid = reason.split(":", 1)[1]
+            clip = self.project.get_clip(cid)
+            if clip is not None:
+                self.selected_clip_id = cid
+                self.selected_obj_id = clip.object_id
+        self._refresh_all(rerender=True)
+
+    def _refresh_all(self, rerender: bool = False, focus_tab: str | None = None) -> None:
+        if self.selected_obj_id and self.project.get_object(self.selected_obj_id) is None:
+            self.selected_obj_id = None
+        if self.selected_clip_id and self.project.get_clip(self.selected_clip_id) is None:
+            self.selected_clip_id = None
+
+        self.canvas.surface.set_project(self.project)
+        self.canvas.surface.set_selected_object(self.selected_obj_id)
+        self.canvas.set_time_info(self.current_time, self.project.settings.duration, self.project.settings.fps)
+        self.library.refresh(self.project, self.selected_obj_id)
+        self.timeline.refresh(self.project, self.current_time, self.selected_obj_id, self.selected_clip_id)
+        self.inspector.refresh(self.project, self.selected_obj_id, self.selected_clip_id, focus_tab=focus_tab)
+
+        generated = generate_manim_code(self.project)
+        self.code_editor.set_visual_code(generated)
+
+        if rerender:
+            self._request_current_frame()
+
+    def _request_current_frame(self) -> None:
+        if self._custom_mode:
+            self._show_custom_frame(self.current_time)
+            return
+        if self.render_client is None:
+            return
+        self.project.settings.preview_height = self._preview_height
+        pw = self.project.settings.preview_width
+        ph = self.project.settings.preview_height
+        self.render_client.request_frame(self.project, self.current_time, pw, ph)
+
+    def _on_frame_ready(self, _req_id: int, _t: float, img: QImage, bboxes: dict, warnings: list) -> None:
+        if not self._custom_mode:
+            self.canvas.surface.set_frame(img, bboxes)
+            for w in warnings:
+                if w not in self._last_warnings:
+                    self._last_warnings.add(w)
+                    self.console.append_line(f"[WARN] {w}", False)
+                    self.statusBar().showMessage(w, 6000)
+
+    def _on_render_error(self, msg: str) -> None:
+        self.console.append_line(msg, True)
+        self.statusBar().showMessage(f"Render error: {msg}", 5000)
+
+    def _on_worker_status(self, status: str) -> None:
+        self.canvas.set_render_status(status)
+
+    # ---- Selection ----
+    def select_object(self, object_id: str) -> None:
+        self.selected_obj_id = object_id or None
+        if self.selected_clip_id:
+            clip = self.project.get_clip(self.selected_clip_id)
+            if clip and clip.object_id != self.selected_obj_id:
+                self.selected_clip_id = None
+        self.canvas.surface.set_selected_object(self.selected_obj_id)
+        self.library.refresh(self.project, self.selected_obj_id)
+        self.timeline.refresh(self.project, self.current_time, self.selected_obj_id, self.selected_clip_id)
+        self.inspector.refresh(
+            self.project,
+            self.selected_obj_id,
+            self.selected_clip_id,
+            focus_tab="object" if self.selected_obj_id else None,
+        )
+
+    def select_clip(self, clip_id: str) -> None:
+        self.selected_clip_id = clip_id or None
+        clip = self.project.get_clip(self.selected_clip_id)
+        if clip:
+            self.selected_obj_id = clip.object_id
+        self.canvas.surface.set_selected_object(self.selected_obj_id)
+        self.library.refresh(self.project, self.selected_obj_id)
+        self.timeline.refresh(self.project, self.current_time, self.selected_obj_id, self.selected_clip_id)
+        self.inspector.refresh(
+            self.project,
+            self.selected_obj_id,
+            self.selected_clip_id,
+            focus_tab="clip" if clip else None,
+        )
+
+    # ---- Object Operations ----
+    def add_object(self, kind: str, auto_animate: bool = True) -> None:
+        count = sum(1 for o in self.project.objects if o.kind == kind) + 1
+        obj = SceneObject.create_default(kind, index=count, z_index=self.project.next_z_index())
+        clip: AnimationClip | None = None
+        if auto_animate:
+            default_anim = OBJECT_CATALOG.get(kind, {}).get("default_entrance", "Create")
+            clip = AnimationClip.create_default(obj.id, default_anim, start_time=round(self.current_time, 2))
+        else:
+            obj.initially_visible = True
+        self.selected_obj_id = obj.id
+        self.selected_clip_id = clip.id if clip else None
+        self.undo_stack.push(AddObjectCommand(self.project, obj, clip, self._on_project_mutated))
+
+    def duplicate_object(self, object_id: str) -> None:
+        orig = self.project.get_object(object_id)
+        if not orig:
+            return
+        data = orig.to_dict()
+        data["id"] = new_id(orig.kind)
+        data["name"] = f"{orig.name} Copy"
+        data["x"] = round(orig.x + 0.5, 2)
+        data["y"] = round(orig.y - 0.35, 2)
+        data["z_index"] = self.project.next_z_index()
+        dup = SceneObject.from_dict(data)
+        first_clip: AnimationClip | None = None
+        orig_clips = self.project.clips_for_object(orig.id)
+        if orig_clips:
+            cd = orig_clips[0].to_dict()
+            cd["id"] = new_id("clip")
+            cd["object_id"] = dup.id
+            first_clip = AnimationClip.from_dict(cd)
+        self.selected_obj_id = dup.id
+        self.undo_stack.push(AddObjectCommand(self.project, dup, first_clip, self._on_project_mutated, f"Duplicate {orig.name}"))
+
+    def delete_object(self, object_id: str) -> None:
+        if self.project.get_object(object_id) is None:
+            return
+        self.undo_stack.push(RemoveObjectCommand(self.project, object_id, self._on_project_mutated))
+
+    def delete_selected(self) -> None:
+        if self.selected_clip_id:
+            self.delete_clip(self.selected_clip_id)
+        elif self.selected_obj_id:
+            self.delete_object(self.selected_obj_id)
+
+    def toggle_object_visibility(self, object_id: str) -> None:
+        obj = self.project.get_object(object_id)
+        if not obj:
+            return
+        self.undo_stack.push(
+            UpdateObjectCommand(
+                self.project,
+                object_id,
+                {"visible": obj.visible},
+                {"visible": not obj.visible},
+                self._on_project_mutated,
+                "Toggle Visibility",
+            )
+        )
+
+    def toggle_object_lock(self, object_id: str) -> None:
+        obj = self.project.get_object(object_id)
+        if not obj:
+            return
+        self.undo_stack.push(
+            UpdateObjectCommand(
+                self.project,
+                object_id,
+                {"locked": obj.locked},
+                {"locked": not obj.locked},
+                self._on_project_mutated,
+                "Toggle Lock",
+            )
+        )
+
+    def move_layer(self, object_id: str, delta: int) -> None:
+        objs = self.project.objects
+        idx = next((i for i, o in enumerate(objs) if o.id == object_id), -1)
+        if idx < 0:
+            return
+        new_idx = max(0, min(len(objs) - 1, idx + delta))
+        if new_idx == idx:
+            return
+        old_order = [(o.id, o.z_index) for o in objs]
+        reordered = list(objs)
+        item = reordered.pop(idx)
+        reordered.insert(new_idx, item)
+        new_order = [(o.id, i + 1) for i, o in enumerate(reordered)]
+        self.undo_stack.push(ReorderObjectsCommand(self.project, old_order, new_order, self._on_project_mutated))
+
+    def reset_object_transform(self, object_id: str) -> None:
+        obj = self.project.get_object(object_id)
+        if not obj:
+            return
+        old_s = {"x": obj.x, "y": obj.y, "scale": obj.scale, "rotation": obj.rotation}
+        new_s = {"x": 0.0, "y": 0.0, "scale": 1.0, "rotation": 0.0}
+        self.undo_stack.push(UpdateObjectCommand(self.project, object_id, old_s, new_s, self._on_project_mutated, "Reset Transform"))
+
+    # ---- Canvas Interaction Callbacks ----
+    def _on_canvas_transform_preview(self, obj_id: str, partial: dict[str, Any]) -> None:
+        obj = self.project.get_object(obj_id)
+        if not obj:
+            return
+        for k, v in partial.items():
+            if hasattr(obj, k):
+                setattr(obj, k, v)
+        if not self._drag_render_timer.isActive():
+            self._drag_render_timer.start()
+
+    def _on_canvas_transform_committed(
+        self, obj_id: str, old_state: dict[str, Any], new_state: dict[str, Any], label: str
+    ) -> None:
+        self.undo_stack.push(
+            UpdateObjectCommand(self.project, obj_id, old_state, new_state, self._on_project_mutated, label)
+        )
+
+    def _on_canvas_text_edited(self, obj_id: str, new_text: str) -> None:
+        obj = self.project.get_object(obj_id)
+        if not obj:
+            return
+        key = "text" if obj.kind == "text" else "latex"
+        old_p = copy.deepcopy(obj.params)
+        new_p = copy.deepcopy(old_p)
+        new_p[key] = new_text
+        self.undo_stack.push(
+            UpdateObjectCommand(
+                self.project,
+                obj_id,
+                {"params": old_p},
+                {"params": new_p},
+                self._on_project_mutated,
+                "Edit Text",
+            )
+        )
+
+    # ---- Clip Operations ----
+    def add_clip(self, object_id: str, anim_type: str, start_time: float) -> None:
+        if self.project.get_object(object_id) is None:
+            return
+        clip = AnimationClip.create_default(object_id, anim_type, start_time=round(start_time, 2))
+        self.selected_obj_id = object_id
+        self.selected_clip_id = clip.id
+        self.undo_stack.push(AddClipCommand(self.project, clip, self._on_project_mutated))
+
+    def duplicate_clip(self, clip_id: str) -> None:
+        orig = self.project.get_clip(clip_id)
+        if not orig:
+            return
+        d = orig.to_dict()
+        d["id"] = new_id("clip")
+        d["start_time"] = round(orig.end_time + 0.1, 2)
+        dup = AnimationClip.from_dict(d)
+        self.selected_clip_id = dup.id
+        self.undo_stack.push(AddClipCommand(self.project, dup, self._on_project_mutated))
+
+    def delete_clip(self, clip_id: str) -> None:
+        if self.project.get_clip(clip_id) is None:
+            return
+        self.undo_stack.push(RemoveClipCommand(self.project, clip_id, self._on_project_mutated))
+
+    def _on_clip_update_committed(
+        self, clip_id: str, old_s: dict[str, Any], new_s: dict[str, Any], label: str
+    ) -> None:
+        self.undo_stack.push(UpdateClipCommand(self.project, clip_id, old_s, new_s, self._on_project_mutated, label))
+
+    def _on_inspector_obj_edited(
+        self, obj_id: str, old_s: dict[str, Any], new_s: dict[str, Any], desc: str, merge_key: str
+    ) -> None:
+        self.undo_stack.push(
+            UpdateObjectCommand(self.project, obj_id, old_s, new_s, self._on_project_mutated, desc, merge_key or None)
+        )
+
+    def _on_inspector_clip_edited(
+        self, clip_id: str, old_s: dict[str, Any], new_s: dict[str, Any], desc: str, merge_key: str
+    ) -> None:
+        self.undo_stack.push(
+            UpdateClipCommand(self.project, clip_id, old_s, new_s, self._on_project_mutated, desc, merge_key or None)
+        )
+
+    def _on_inspector_settings_edited(self, old_s: dict[str, Any], new_s: dict[str, Any], desc: str) -> None:
+        self.undo_stack.push(UpdateSettingsCommand(self.project, old_s, new_s, self._on_project_mutated, desc))
+
+    def _on_duration_changed(self, dur: float) -> None:
+        old_s = self.project.settings.to_dict()
+        new_s = dict(old_s)
+        new_s["duration"] = max(1.0, float(dur))
+        if old_s != new_s:
+            self.undo_stack.push(UpdateSettingsCommand(self.project, old_s, new_s, self._on_project_mutated, "Change Duration"))
+
+    # ---- Playback & Scrubbing ----
+    def _effective_duration(self) -> float:
+        if self._custom_mode and self._custom_frames:
+            return len(self._custom_frames) / max(self._custom_fps, 1.0)
+        return self.project.settings.duration
+
+    def _effective_fps(self) -> int:
+        if self._custom_mode and self._custom_frames:
+            return int(round(self._custom_fps))
+        return self.project.settings.fps
+
+    def seek(self, time_s: float) -> None:
+        dur = self._effective_duration()
+        self.current_time = max(0.0, min(dur, float(time_s)))
+        self.canvas.set_time_info(self.current_time, dur, self._effective_fps())
+        self.timeline.refresh(self.project, self.current_time, self.selected_obj_id, self.selected_clip_id)
+        self._request_current_frame()
+
+    def step_frame(self, delta: int) -> None:
+        if self._playing:
+            self.toggle_play()
+        dt = 1.0 / max(self._effective_fps(), 1)
+        self.seek(self.current_time + delta * dt)
+
+    def _toggle_play_shortcut(self) -> None:
+        # Don't steal Space when user is typing in code editor or text field
+        fw = self.focusWidget()
+        if isinstance(fw, (QLineEdit,)) or fw is self.code_editor.editor:
+            return
+        self.toggle_play()
+
+    def toggle_play(self) -> None:
+        self._playing = not self._playing
+        self.canvas.set_playing(self._playing)
+        if self._playing:
+            fps = max(10, self._effective_fps())
+            self._play_timer.start(int(1000 / fps))
+        else:
+            self._play_timer.stop()
+
+    def _on_play_tick(self) -> None:
+        dur = self._effective_duration()
+        fps = max(10, self._effective_fps())
+        nxt = self.current_time + (1.0 / fps)
+        if nxt > dur:
+            if self._loop:
+                nxt = 0.0
+            else:
+                self.toggle_play()
+                return
+        self.seek(nxt)
+
+    def _set_loop(self, enabled: bool) -> None:
+        self._loop = enabled
+
+    def _set_preview_height(self, height: int) -> None:
+        self._preview_height = int(height)
+        self._request_current_frame()
+
+    # ---- Dual Mode / Custom Code IDE ----
+    def _on_editor_mode_changed(self, mode: str) -> None:
+        self._custom_mode = mode == "custom"
+        self.canvas.set_mode(mode)
+        if self._custom_mode:
+            self.statusBar().showMessage("Custom IDE mode — edit Python and click Run Preview (F5)")
+            if self._custom_frames:
+                self._show_custom_frame(self.current_time)
+        else:
+            self.statusBar().showMessage("Visual Sync mode")
+            self._request_current_frame()
+
+    def _on_f5_run(self) -> None:
+        if not self._custom_mode:
+            self.code_editor.set_mode("custom", emit=True)
+            self.right_tabs.setCurrentWidget(self.code_editor)
+        self.run_custom_code(self.code_editor.code())
+
+    def run_custom_code(self, code: str) -> None:
+        self.bottom_tabs.setCurrentWidget(self.console)
+        self.console.set_busy(True)
+        self.canvas.set_render_status("Rendering custom…")
+        self.exporter.render_custom_preview(code, fps=15.0, resolution=(640, 360))
+
+    def _on_custom_preview_ready(self, ok: bool, frames: list, fps: float, error: str) -> None:
+        self.console.set_busy(False)
+        if not ok:
+            self.console.append_line(f"Custom preview failed: {error}", True)
+            self.canvas.set_render_status("Error")
+            QMessageBox.warning(self, "Custom Render Error", f"Failed to render scene:\n{error}\n\nCheck the Render Console tab for details.")
+            return
+        self._custom_frames = frames
+        self._custom_fps = fps
+        self.current_time = 0.0
+        self.canvas.set_render_status("Ready")
+        self._show_custom_frame(0.0)
+        self.canvas.set_time_info(0.0, self._effective_duration(), int(round(fps)))
+        self.statusBar().showMessage(f"Custom preview loaded: {len(frames)} frames @ {fps:.0f} fps")
+
+    def _show_custom_frame(self, time_s: float) -> None:
+        if not self._custom_frames:
+            return
+        idx = int(round(time_s * self._custom_fps))
+        idx = max(0, min(len(self._custom_frames) - 1, idx))
+        img = QImage(self._custom_frames[idx])
+        if not img.isNull():
+            self.canvas.surface.set_frame(img, {})
+
+    # ---- Export & File IO ----
+    def _on_export_log(self, text: str, is_err: bool) -> None:
+        self.console.append_line(text, is_err)
+
+    def _on_export_progress(self, pct: int) -> None:
+        self.console.set_progress(pct)
+
+    def _on_export_finished(self, ok: bool, path: str, err: str) -> None:
+        self.console.set_busy(False)
+        if ok:
+            self.console.set_output_path(path)
+            self.statusBar().showMessage(f"Exported successfully: {path}", 8000)
+            QMessageBox.information(self, "Export Complete", f"Video saved to:\n{path}")
+        else:
+            self.statusBar().showMessage(f"Export failed: {err}", 8000)
+            QMessageBox.warning(self, "Export Failed", f"Manim export failed:\n{err}")
+
+    def export_video_dialog(self) -> None:
+        safe_name = self.project.settings.name.lower().replace(" ", "_") or "manim_animation"
+        dlg = _ExportDialog(safe_name, self)
+        if dlg.exec() != QDialog.DialogCode.Accepted:
+            return
+        out_path, qflag, is_gif = dlg.values()
+        if not out_path:
+            return
+        self.bottom_tabs.setCurrentWidget(self.console)
+        self.console.set_busy(True)
+        code = self.code_editor.code() if self._custom_mode else generate_manim_code(self.project)
+        self.exporter.export_code(
+            code,
+            out_path,
+            quality_flag=qflag,
+            fps=self.project.settings.fps if qflag != "-ql" else None,
+            is_gif=is_gif,
+        )
+
+    def export_python_script(self) -> None:
+        path, _ = QFileDialog.getSaveFileName(self, "Export Manim Script", "scene.py", "Python (*.py)")
+        if not path:
+            return
+        code = self.code_editor.code() if self._custom_mode else generate_manim_code(self.project)
+        Path(path).write_text(code, encoding="utf-8")
+        self.statusBar().showMessage(f"Script exported to {path}", 5000)
+
+    def load_template(self, key: str) -> None:
+        entry = TEMPLATES.get(key)
+        if not entry:
+            return
+        _, factory = entry
+        self.project = factory()  # type: ignore[operator]
+        self.project_path = None
+        self.undo_stack.clear()
+        self.current_time = 0.0
+        self.selected_obj_id = self.project.objects[0].id if self.project.objects else None
+        self.selected_clip_id = None
+        self.code_editor.set_mode("visual", emit=True)
+        if self.render_client:
+            self.render_client.clear_cache()
+        self._refresh_all(rerender=True)
+        self.statusBar().showMessage(f"Loaded template: {entry[0]}", 4000)
+
+    def open_project(self) -> None:
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Open ManimStudio Project", "", "ManimStudio Project (*.mstudio.json *.json)"
+        )
+        if not path:
+            return
+        try:
+            self.project = Project.load(path)
+            self.project_path = Path(path)
+            self.undo_stack.clear()
+            self.current_time = 0.0
+            self.selected_obj_id = self.project.objects[0].id if self.project.objects else None
+            self.selected_clip_id = None
+            if self.render_client:
+                self.render_client.clear_cache()
+            self._refresh_all(rerender=True)
+            self.statusBar().showMessage(f"Opened {path}", 4000)
+        except Exception as exc:
+            QMessageBox.critical(self, "Open Error", f"Could not load project:\n{exc}")
+
+    def save_project(self) -> None:
+        if self.project_path is None:
+            self.save_project_as()
+            return
+        self.project.save(self.project_path)
+        self.statusBar().showMessage(f"Saved {self.project_path}", 4000)
+
+    def save_project_as(self) -> None:
+        path, _ = QFileDialog.getSaveFileName(
+            self, "Save ManimStudio Project", "project.mstudio.json", "ManimStudio Project (*.mstudio.json *.json)"
+        )
+        if not path:
+            return
+        if not path.endswith(".json"):
+            path += ".mstudio.json"
+        self.project_path = Path(path)
+        self.project.save(self.project_path)
+        self.statusBar().showMessage(f"Saved {self.project_path}", 4000)
+
+    def closeEvent(self, event) -> None:
+        self._play_timer.stop()
+        if self.render_client:
+            self.render_client.shutdown()
+        self.exporter.cleanup()
+        super().closeEvent(event)
