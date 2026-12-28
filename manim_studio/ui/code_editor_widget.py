@@ -137,7 +137,7 @@ class _CodeTextEdit(QPlainTextEdit):
         extras = []
         if not self.isReadOnly():
             sel = QTextEdit.ExtraSelection()
-            sel.format.setBackground(QColor("#1e2438"))
+            sel.format.setBackground(QColor("#201c19"))
             sel.format.setProperty(QTextFormat.Property.FullWidthSelection, True)
             sel.cursor = self.textCursor()
             sel.cursor.clearSelection()
@@ -146,13 +146,13 @@ class _CodeTextEdit(QPlainTextEdit):
 
     def paint_line_numbers(self, event) -> None:
         p = QPainter(self._line_area)
-        p.fillRect(event.rect(), QColor("#0d1018"))
+        p.fillRect(event.rect(), QColor("#0d0c0b"))
         block = self.firstVisibleBlock()
         block_num = block.blockNumber()
         top = int(round(self.blockBoundingGeometry(block).translated(self.contentOffset()).top()))
         bottom = top + int(round(self.blockBoundingRect(block).height()))
         p.setFont(self.font())
-        p.setPen(QColor("#475569"))
+        p.setPen(QColor("#5b554c"))
         while block.isValid() and top <= event.rect().bottom():
             if block.isVisible() and bottom >= event.rect().top():
                 p.drawText(
@@ -211,8 +211,9 @@ class CodeEditorWidget(QWidget):
 
         # Toolbar
         bar = QWidget()
+        bar.setObjectName("codeTopBar")
         bar.setFixedHeight(36)
-        bar.setStyleSheet("background-color: #161925; border-bottom: 1px solid #2a3048;")
+        bar.setStyleSheet("#codeTopBar { background-color: #141311; border-bottom: 1px solid #292622; }")
         hl = QHBoxLayout(bar)
         hl.setContentsMargins(6, 3, 6, 3)
         hl.setSpacing(5)

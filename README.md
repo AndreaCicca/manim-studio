@@ -47,7 +47,7 @@ Include inoltre un **compilatore trace-driven Manim 2D → Editor** che converte
   - Renderizza cerchi annidati, vettori tip-to-tail e curva tracciata dal vivo sia nel canvas sia nell'MP4 esportato (`ValueTracker` + `always_redraw` + `TracedPath`).
 - **Compilatore Manim 2D → Editor** (UI & CLI `manim-compile`)
   - Esegue qualsiasi scena 2D in una harness dry-run strumentata convertendo primitive, `VGroup`, `AnimationGroup`/`LaggedStart`/`Succession`, `.animate.*`, `Transform`/`ReplacementTransform` e `TracedPath` in tracce e clip `.mstudio.json`.
-- **Undo/Redo completo**, salvataggio progetti **`.mstudio.json`** (con campo `credits` nell'Inspector), esportazione **`.mp4` / `.gif` / `.py`** e **font Google inclusi** (`Inter` e `JetBrains Mono`, zero dipendenza dai font di sistema).
+- **Undo/Redo completo**, salvataggio progetti **`.mstudio.json`** (con campo `credits` nell'Inspector), esportazione **`.mp4` / `.gif` / `.py`** e **font Google inclusi** (`Bricolage Grotesque` e `JetBrains Mono`, zero dipendenza dai font di sistema).
 
 ---
 
@@ -212,7 +212,7 @@ manim-studio/
 ├── examples/                       # 4 progetti showcase .mstudio.json
 ├── manim_studio/
 │   ├── app.py                      # Entrypoint Qt + caricamento font Google
-│   ├── assets/fonts/               # Inter & JetBrains Mono (.ttf, OFL 1.1)
+│   ├── assets/fonts/               # Bricolage Grotesque & JetBrains Mono (.ttf, OFL 1.1)
 │   ├── codegen/
 │   │   └── generator.py            # Visual Project → codice Manim CE standalone
 │   ├── compiler/
@@ -262,5 +262,5 @@ QT_QPA_PLATFORM=offscreen .venv/bin/pytest -v
   - **`riemann_integral_convergence.mstudio.json`**: ispirato a *Essence of Calculus* di **Grant Sanderson (3Blue1Brown)** e alla documentazione ufficiale Manim Community (`Axes.get_riemann_rectangles` / `Axes.get_area`).
   - **`lorenz_butterfly.mstudio.json`**: sistema di equazioni differenziali di **Edward N. Lorenz** (1963, *"Deterministic Nonperiodic Flow"*), ispirato alle visualizzazioni dei sistemi dinamici di 3Blue1Brown e della Manim Community.
 - **Font inclusi (licenza SIL OFL 1.1 via Google Fonts)**:
-  - **Inter** — Rasmus Andersson
+  - **Bricolage Grotesque** — Mathieu Triay / Ateliê
   - **JetBrains Mono** — JetBrains

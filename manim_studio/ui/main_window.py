@@ -9,6 +9,7 @@ from typing import Any
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QAction, QImage, QKeySequence, QUndoStack
 from PySide6.QtWidgets import (
+    QButtonGroup,
     QComboBox,
     QDialog,
     QDialogButtonBox,
@@ -25,6 +26,7 @@ from PySide6.QtWidgets import (
     QTabWidget,
     QToolBar,
     QVBoxLayout,
+    QWidget,
 )
 
 from manim_studio.codegen.generator import generate_manim_code
@@ -55,6 +57,7 @@ from manim_studio.ui.code_editor_widget import CodeEditorWidget
 from manim_studio.ui.console_widget import ConsoleWidget
 from manim_studio.ui.inspector_widget import InspectorWidget
 from manim_studio.ui.library_widget import LibraryWidget
+from manim_studio.ui.theme import ACCENT, display_font, ui_font
 from manim_studio.ui.timeline_widget import TimelineWidget
 
 
@@ -193,13 +196,19 @@ class MainWindow(QMainWindow):
         self.canvas = CanvasWidget(self)
         self.setCentralWidget(self.canvas)
 
-        # Left Dock: Library & Outliner
+        def _hide_titlebar(dock: QDockWidget) -> None:
+            empty = QWidget()
+            empty.setFixedHeight(0)
+            dock.setTitleBarWidget(empty)
+
+        # Left Dock: Element Drawer & Layers
         self.library = LibraryWidget(self)
-        dock_left = QDockWidget("Library & Layers", self)
+        dock_left = QDockWidget("Library", self)
         dock_left.setObjectName("DockLibrary")
         dock_left.setWidget(self.library)
         dock_left.setMinimumWidth(220)
-        dock_left.setMaximumWidth(320)
+        dock_left.setMaximumWidth(300)
+        _hide_titlebar(dock_left)
         self.addDockWidget(Qt.DockWidgetArea.LeftDockWidgetArea, dock_left)
 
         # Right Dock: Tabbed Inspector & Code Editor
@@ -208,10 +217,11 @@ class MainWindow(QMainWindow):
         self.right_tabs = QTabWidget()
         self.right_tabs.addTab(self.inspector, "Inspector")
         self.right_tabs.addTab(self.code_editor, "Code IDE")
-        dock_right = QDockWidget("Inspector / Code", self)
+        dock_right = QDockWidget("Inspector", self)
         dock_right.setObjectName("DockInspector")
         dock_right.setWidget(self.right_tabs)
-        dock_right.setMinimumWidth(300)
+        dock_right.setMinimumWidth(290)
+        _hide_titlebar(dock_right)
         self.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, dock_right)
 
         # Bottom Dock: Timeline & Render Console
@@ -219,12 +229,106 @@ class MainWindow(QMainWindow):
         self.console = ConsoleWidget(self)
         self.bottom_tabs = QTabWidget()
         self.bottom_tabs.addTab(self.timeline, "Timeline")
-        self.bottom_tabs.addTab(self.console, "Render Console")
-        dock_bottom = QDockWidget("Timeline & Output", self)
+        self.bottom_tabs.addTab(self.console, "Console")
+        dock_bottom = QDockWidget("Timeline", self)
         dock_bottom.setObjectName("DockTimeline")
         dock_bottom.setWidget(self.bottom_tabs)
-        dock_bottom.setMinimumHeight(210)
+        dock_bottom.setMinimumHeight(205)
+        _hide_titlebar(dock_bottom)
         self.addDockWidget(Qt.DockWidgetArea.BottomDockWidgetArea, dock_bottom)
+
+        # Editorial Masthead Header (replaces generic Qt QToolBar)
+        self._masthead = QWidget()
+        self._masthead.setObjectName("masthead")
+        self._masthead.setFixedHeight(52)
+        mh = QHBoxLayout(self._masthead)
+        mh.setContentsMargins(16, 0, 16, 0)
+        mh.setSpacing(10)
+
+        # Brand mark: vermilion dot + bold Bricolage Grotesque wordmark
+        dot = QLabel()
+        dot.setFixedSize(10, 10)
+        dot.setStyleSheet(f"background-color: {ACCENT}; border-radius: 5px;")
+        mh.addWidget(dot)
+
+        brand_col = QVBoxLayout()
+        brand_col.setContentsMargins(0, 0, 0, 0)
+        brand_col.setSpacing(0)
+        wordmark = QLabel("ManimStudio")
+        wordmark.setFont(display_font(16))
+        wordmark.setStyleSheet("color: #f3efe6; background: transparent;")
+        self.lbl_project_name = QLabel("New Project")
+        self.lbl_project_name.setFont(ui_font(9))
+        self.lbl_project_name.setStyleSheet("color: #847e73; background: transparent;")
+        brand_col.addWidget(wordmark)
+        brand_col.addWidget(self.lbl_project_name)
+        mh.addLayout(brand_col)
+
+        mh.addStretch(1)
+
+        # Centered segmented pill toggle: Studio | Code
+        seg = QWidget()
+        seg.setObjectName("segmentedBar")
+        seg_l = QHBoxLayout(seg)
+        seg_l.setContentsMargins(3, 3, 3, 3)
+        seg_l.setSpacing(2)
+        self._mode_seg_group = QButtonGroup(self)
+        self._mode_seg_group.setExclusive(True)
+        self.btn_seg_studio = QPushButton("Studio")
+        self.btn_seg_studio.setObjectName("segBtn")
+        self.btn_seg_studio.setCheckable(True)
+        self.btn_seg_studio.setChecked(True)
+        self.btn_seg_studio.clicked.connect(lambda: self.right_tabs.setCurrentWidget(self.inspector))
+        self.btn_seg_code = QPushButton("Code")
+        self.btn_seg_code.setObjectName("segBtn")
+        self.btn_seg_code.setCheckable(True)
+        self.btn_seg_code.clicked.connect(lambda: self.right_tabs.setCurrentWidget(self.code_editor))
+        self._mode_seg_group.addButton(self.btn_seg_studio)
+        self._mode_seg_group.addButton(self.btn_seg_code)
+        seg_l.addWidget(self.btn_seg_studio)
+        seg_l.addWidget(self.btn_seg_code)
+        mh.addWidget(seg)
+
+        mh.addStretch(1)
+
+        # Minimal primary actions
+        self.btn_undo_top = QPushButton("↶")
+        self.btn_undo_top.setObjectName("ghostBtn")
+        self.btn_undo_top.setToolTip("Undo (Cmd+Z)")
+        self.btn_undo_top.clicked.connect(self.undo_stack.undo)
+        mh.addWidget(self.btn_undo_top)
+
+        self.btn_redo_top = QPushButton("↷")
+        self.btn_redo_top.setObjectName("ghostBtn")
+        self.btn_redo_top.setToolTip("Redo (Cmd+Shift+Z)")
+        self.btn_redo_top.clicked.connect(self.undo_stack.redo)
+        mh.addWidget(self.btn_redo_top)
+
+        btn_open_top = QPushButton("Open")
+        btn_open_top.setObjectName("ghostBtn")
+        btn_open_top.clicked.connect(self.open_project)
+        mh.addWidget(btn_open_top)
+
+        btn_save_top = QPushButton("Save")
+        btn_save_top.setObjectName("ghostBtn")
+        btn_save_top.clicked.connect(self.save_project)
+        mh.addWidget(btn_save_top)
+
+        btn_export_top = QPushButton("Export")
+        btn_export_top.setObjectName("accentButton")
+        btn_export_top.setToolTip("Export MP4 / GIF (Cmd+E)")
+        btn_export_top.clicked.connect(self.export_video_dialog)
+        mh.addWidget(btn_export_top)
+
+        from PySide6.QtWidgets import QSizePolicy
+
+        masthead_bar = QToolBar("Masthead", self)
+        masthead_bar.setMovable(False)
+        masthead_bar.setFloatable(False)
+        masthead_bar.setStyleSheet("QToolBar { background: #0e0d0c; border: none; border-bottom: 1px solid #292622; padding: 0; margin: 0; }")
+        self._masthead.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        masthead_bar.addWidget(self._masthead)
+        self.addToolBar(Qt.ToolBarArea.TopToolBarArea, masthead_bar)
 
     def _build_menus_and_toolbar(self) -> None:
         mb = self.menuBar()
@@ -331,21 +435,11 @@ class MainWindow(QMainWindow):
         act_about.triggered.connect(self.show_about_credits)
         m_help.addAction(act_about)
 
-        # Top Toolbar
-        tb = QToolBar("Main Toolbar", self)
-        tb.setMovable(False)
-        self.addToolBar(Qt.ToolBarArea.TopToolBarArea, tb)
-        tb.addAction(act_open)
-        tb.addAction(act_save)
-        tb.addSeparator()
-        tb.addAction(act_undo)
-        tb.addAction(act_redo)
-        tb.addSeparator()
-        act_fit_tl = QAction("Fit Timeline", self)
-        act_fit_tl.triggered.connect(self.timeline.fit_timeline)
-        tb.addAction(act_fit_tl)
-        tb.addAction(act_run)
-        tb.addAction(act_export_vid)
+        # Put compact Menu button right inside masthead (keeps macOS native menu bar too)
+        self.btn_undo_top.setEnabled(False)
+        self.btn_redo_top.setEnabled(False)
+        self.undo_stack.canUndoChanged.connect(self.btn_undo_top.setEnabled)
+        self.undo_stack.canRedoChanged.connect(self.btn_redo_top.setEnabled)
 
     def _connect_signals(self) -> None:
         # Library
@@ -397,7 +491,7 @@ class MainWindow(QMainWindow):
         self.code_editor.run_custom_code.connect(self.run_custom_code)
         self.code_editor.compile_to_editor.connect(lambda code: self.compile_code_to_editor(code))
         self.code_editor.reset_from_visual.connect(self.code_editor.load_visual_into_custom)
-        self.right_tabs.currentChanged.connect(lambda _idx: self._sync_code_if_needed())
+        self.right_tabs.currentChanged.connect(self._on_right_tab_changed)
 
         # Console
         self.console.cancel_requested.connect(self.exporter.cancel)
@@ -406,6 +500,12 @@ class MainWindow(QMainWindow):
     def _bump_project_rev(self) -> None:
         self._project_rev += 1
         self._code_dirty = True
+
+    def _on_right_tab_changed(self, _idx: int) -> None:
+        is_code = self.right_tabs.currentWidget() is self.code_editor
+        self.btn_seg_code.setChecked(is_code)
+        self.btn_seg_studio.setChecked(not is_code)
+        self._sync_code_if_needed()
 
     def _sync_code_if_needed(self, force: bool = False) -> None:
         if not force and not self._code_dirty:
@@ -440,6 +540,7 @@ class MainWindow(QMainWindow):
         self.canvas.surface.set_project(self.project)
         self.canvas.surface.set_selected_object(self.selected_obj_id)
         self.canvas.set_time_info(self.current_time, self.project.settings.duration, self.project.settings.fps)
+        self.lbl_project_name.setText(self.project.settings.name)
         self.library.refresh(self.project, self.selected_obj_id)
         self.timeline.refresh(self.project, self.current_time, self.selected_obj_id, self.selected_clip_id)
         self.inspector.refresh(self.project, self.selected_obj_id, self.selected_clip_id, focus_tab=focus_tab)
@@ -1022,7 +1123,7 @@ class MainWindow(QMainWindow):
             "• <i>Riemann Sum Convergence</i>: Grant Sanderson (3Blue1Brown, <i>Essence of Calculus</i>) &amp; Manim Community Docs<br>"
             "• <i>Lorenz Strange Attractor</i>: sistema di <b>Edward N. Lorenz</b> (1963, <i>Deterministic Nonperiodic Flow</i>)</p>"
             "<p><b>Font inclusi (OFL 1.1)</b><br>"
-            "• <b>Inter</b> — Rasmus Andersson (Google Fonts)<br>"
+            "• <b>Bricolage Grotesque</b> — Mathieu Triay / Ateliê (Google Fonts)<br>"
             "• <b>JetBrains Mono</b> — JetBrains (Google Fonts)</p>",
         )
 

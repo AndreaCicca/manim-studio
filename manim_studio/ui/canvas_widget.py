@@ -210,8 +210,8 @@ class _ManimCanvasSurface(QWidget):
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
 
-        # Dark surround background
-        p.fillRect(self.rect(), QColor("#090b10"))
+        # Dark warm obsidian surround background
+        p.fillRect(self.rect(), QColor("#090807"))
 
         rect = self._compute_canvas_rect()
 
@@ -247,8 +247,8 @@ class _ManimCanvasSurface(QWidget):
                 self._draw_selection_gizmo(p, rect, self._selected_id)
 
         # Canvas border
-        border_col = QColor("#38bdf8") if self._mode == "visual" else QColor("#f59e0b")
-        border_col.setAlpha(150)
+        border_col = QColor("#5cc3e0") if self._mode == "visual" else QColor("#f06449")
+        border_col.setAlpha(135)
         p.setPen(QPen(border_col, 1.2))
         p.setBrush(Qt.BrushStyle.NoBrush)
         p.drawRect(rect)
@@ -739,12 +739,13 @@ class CanvasWidget(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
 
-        # --- Top Canvas Toolbar ---
+        # --- Top Canvas Bar (minimal editorial chrome) ---
         top_bar = QWidget()
-        top_bar.setFixedHeight(36)
-        top_bar.setStyleSheet("background-color: #161925; border-bottom: 1px solid #2a3048;")
+        top_bar.setObjectName("canvasTopBar")
+        top_bar.setFixedHeight(34)
+        top_bar.setStyleSheet("#canvasTopBar { background-color: #141311; border-bottom: 1px solid #292622; }")
         tb = QHBoxLayout(top_bar)
-        tb.setContentsMargins(8, 3, 8, 3)
+        tb.setContentsMargins(10, 2, 10, 2)
         tb.setSpacing(5)
 
         self.btn_zoom_out = QToolButton()
@@ -758,71 +759,59 @@ class CanvasWidget(QWidget):
         self.btn_fit.clicked.connect(self.surface.fit_view)
         tb.addWidget(self.btn_fit)
 
-        self.btn_100 = QToolButton()
-        self.btn_100.setText("100%")
-        self.btn_100.clicked.connect(lambda: self.surface.set_zoom(1.0))
-        tb.addWidget(self.btn_100)
-
         self.btn_zoom_in = QToolButton()
         self.btn_zoom_in.setText("+")
         self.btn_zoom_in.setToolTip("Zoom In")
         self.btn_zoom_in.clicked.connect(lambda: self.surface.set_zoom(self.surface.zoom_factor() * 1.2))
         tb.addWidget(self.btn_zoom_in)
 
-        tb.addSpacing(8)
+        tb.addSpacing(6)
 
-        self.btn_grid = QToolButton()
-        self.btn_grid.setText("Grid")
-        self.btn_grid.setCheckable(True)
-        self.btn_grid.setChecked(True)
-        self.btn_grid.toggled.connect(self._toggle_grid)
-        tb.addWidget(self.btn_grid)
-
-        self.btn_guides = QToolButton()
-        self.btn_guides.setText("Guides")
-        self.btn_guides.setCheckable(True)
-        self.btn_guides.toggled.connect(self._toggle_guides)
-        tb.addWidget(self.btn_guides)
-
-        self.btn_paths = QToolButton()
-        self.btn_paths.setText("Paths")
-        self.btn_paths.setCheckable(True)
-        self.btn_paths.setChecked(True)
-        self.btn_paths.toggled.connect(self._toggle_paths)
-        tb.addWidget(self.btn_paths)
-
-        self.btn_snap = QToolButton()
-        self.btn_snap.setText("Snap")
-        self.btn_snap.setCheckable(True)
-        self.btn_snap.setChecked(True)
-        self.btn_snap.toggled.connect(self._toggle_snap)
-        tb.addWidget(self.btn_snap)
+        self.btn_overlays = QToolButton()
+        self.btn_overlays.setText("Overlays ▾")
+        self.btn_overlays.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        ov_menu = QMenu(self.btn_overlays)
+        act_grid = ov_menu.addAction("Coordinate Grid")
+        act_grid.setCheckable(True)
+        act_grid.setChecked(True)
+        act_grid.toggled.connect(self._toggle_grid)
+        act_guides = ov_menu.addAction("Safe Guides & Thirds")
+        act_guides.setCheckable(True)
+        act_guides.toggled.connect(self._toggle_guides)
+        act_paths = ov_menu.addAction("Motion Paths")
+        act_paths.setCheckable(True)
+        act_paths.setChecked(True)
+        act_paths.toggled.connect(self._toggle_paths)
+        ov_menu.addSeparator()
+        act_snap = ov_menu.addAction("Magnetic Snap")
+        act_snap.setCheckable(True)
+        act_snap.setChecked(True)
+        act_snap.toggled.connect(self._toggle_snap)
+        self.btn_overlays.setMenu(ov_menu)
+        tb.addWidget(self.btn_overlays)
 
         tb.addStretch()
 
-        self.mode_badge = QLabel("VISUAL")
+        self.mode_badge = QLabel("STUDIO")
         self.mode_badge.setStyleSheet(
-            "background-color: #0c4a6e; color: #7dd3fc; border: 1px solid #38bdf8; "
-            "border-radius: 4px; padding: 2px 8px; font-weight: 700; font-size: 10px;"
+            "background-color: transparent; color: #5cc3e0; border: 1px solid #2b4e5a; "
+            "border-radius: 9px; padding: 2px 9px; font-weight: 700; font-size: 9px; letter-spacing: 0.6px;"
         )
         tb.addWidget(self.mode_badge)
 
-        self.btn_back_visual = QPushButton("Back to Visual")
+        self.btn_back_visual = QPushButton("Back to Studio")
         self.btn_back_visual.setVisible(False)
         self.btn_back_visual.clicked.connect(self.back_to_visual_requested.emit)
         tb.addWidget(self.btn_back_visual)
 
-        lbl_q = QLabel("Preview:")
-        lbl_q.setStyleSheet("color: #94a3b8; margin-left: 6px;")
-        tb.addWidget(lbl_q)
-
         self.combo_preview = QComboBox()
-        self.combo_preview.addItem("180p (Ultra Fast)", 180)
-        self.combo_preview.addItem("240p (Fast)", 240)
-        self.combo_preview.addItem("360p (Balanced)", 360)
-        self.combo_preview.addItem("480p (Sharp)", 480)
-        self.combo_preview.addItem("720p (Crisp)", 720)
+        self.combo_preview.addItem("180p", 180)
+        self.combo_preview.addItem("240p", 240)
+        self.combo_preview.addItem("360p", 360)
+        self.combo_preview.addItem("480p", 480)
+        self.combo_preview.addItem("720p", 720)
         self.combo_preview.setCurrentIndex(2)
+        self.combo_preview.setToolTip("Preview Resolution")
         self.combo_preview.currentIndexChanged.connect(self._on_quality_changed)
         tb.addWidget(self.combo_preview)
 
@@ -831,10 +820,11 @@ class CanvasWidget(QWidget):
 
         # --- Bottom Transport Bar ---
         bot_bar = QWidget()
-        bot_bar.setFixedHeight(42)
-        bot_bar.setStyleSheet("background-color: #161925; border-top: 1px solid #2a3048;")
+        bot_bar.setObjectName("canvasBotBar")
+        bot_bar.setFixedHeight(44)
+        bot_bar.setStyleSheet("#canvasBotBar { background-color: #141311; border-top: 1px solid #292622; }")
         bb = QHBoxLayout(bot_bar)
-        bb.setContentsMargins(10, 4, 10, 4)
+        bb.setContentsMargins(12, 4, 12, 4)
         bb.setSpacing(6)
 
         self.btn_start = QToolButton()
@@ -851,7 +841,7 @@ class CanvasWidget(QWidget):
 
         self.btn_play = QPushButton("▶  Play")
         self.btn_play.setObjectName("accentButton")
-        self.btn_play.setFixedWidth(88)
+        self.btn_play.setFixedWidth(90)
         self.btn_play.setToolTip("Play / Pause (Space)")
         self.btn_play.clicked.connect(self.play_toggled.emit)
         bb.addWidget(self.btn_play)
@@ -876,18 +866,18 @@ class CanvasWidget(QWidget):
         self.btn_loop.toggled.connect(self.loop_toggled.emit)
         bb.addWidget(self.btn_loop)
 
-        bb.addSpacing(10)
+        bb.addSpacing(12)
 
         self.lbl_timecode = QLabel("00:00.00 / 00:08.00  (f 0)")
         self.lbl_timecode.setStyleSheet(
-            f"font-family: '{FONT_MONO}'; color: #f8fafc; font-size: 12px; font-weight: 600;"
+            f"font-family: '{FONT_MONO}'; color: #f3efe6; font-size: 12px; font-weight: 600;"
         )
         bb.addWidget(self.lbl_timecode)
 
         bb.addStretch()
 
         self.lbl_status = QLabel("● Ready")
-        self.lbl_status.setStyleSheet("color: #34d399; font-size: 11px; font-weight: 600;")
+        self.lbl_status.setStyleSheet("color: #52c97e; font-size: 11px; font-weight: 600;")
         bb.addWidget(self.lbl_status)
 
         layout.addWidget(bot_bar)
@@ -914,17 +904,17 @@ class CanvasWidget(QWidget):
     def set_mode(self, mode: str) -> None:
         self.surface.set_mode(mode)
         if mode == "custom":
-            self.mode_badge.setText("CUSTOM CODE")
+            self.mode_badge.setText("CODE PREVIEW")
             self.mode_badge.setStyleSheet(
-                "background-color: #78350f; color: #fde68a; border: 1px solid #f59e0b; "
-                "border-radius: 4px; padding: 2px 8px; font-weight: 700; font-size: 10px;"
+                "background-color: transparent; color: #f06449; border: 1px solid #f06449; "
+                "border-radius: 9px; padding: 2px 9px; font-weight: 700; font-size: 9px; letter-spacing: 0.6px;"
             )
             self.btn_back_visual.setVisible(True)
         else:
-            self.mode_badge.setText("VISUAL")
+            self.mode_badge.setText("STUDIO")
             self.mode_badge.setStyleSheet(
-                "background-color: #0c4a6e; color: #7dd3fc; border: 1px solid #38bdf8; "
-                "border-radius: 4px; padding: 2px 8px; font-weight: 700; font-size: 10px;"
+                "background-color: transparent; color: #5cc3e0; border: 1px solid #2b4e5a; "
+                "border-radius: 9px; padding: 2px 9px; font-weight: 700; font-size: 9px; letter-spacing: 0.6px;"
             )
             self.btn_back_visual.setVisible(False)
 

@@ -59,15 +59,15 @@ class _TrackHeaderPanel(QWidget):
     def paintEvent(self, _event) -> None:
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-        p.fillRect(self.rect(), QColor("#161925"))
+        p.fillRect(self.rect(), QColor("#141311"))
 
         # Sticky ruler corner header
-        p.fillRect(0, 0, self.width(), RULER_H, QColor("#1e2235"))
-        p.setPen(QColor("#94a3b8"))
-        f = ui_font(10, QFont.Weight.DemiBold)
+        p.fillRect(0, 0, self.width(), RULER_H, QColor("#181614"))
+        p.setPen(QColor("#847e73"))
+        f = ui_font(9, QFont.Weight.Bold)
         p.setFont(f)
-        p.drawText(QRectF(10, 0, self.width() - 20, RULER_H), Qt.AlignmentFlag.AlignVCenter, "TRACKS / OBJECTS")
-        p.setPen(QPen(QColor("#2a3048"), 1))
+        p.drawText(QRectF(12, 0, self.width() - 20, RULER_H), Qt.AlignmentFlag.AlignVCenter, "TRACKS")
+        p.setPen(QPen(QColor("#292622"), 1))
         p.drawLine(0, RULER_H - 1, self.width(), RULER_H - 1)
 
         if not self._project:
@@ -76,11 +76,11 @@ class _TrackHeaderPanel(QWidget):
         for idx, obj in enumerate(self._project.objects):
             y = RULER_H + idx * TRACK_H
             is_sel = obj.id == self._selected_obj_id
-            bg = QColor("#1a2b44") if is_sel else (QColor("#141722") if idx % 2 else QColor("#181b28"))
+            bg = QColor("#241a17") if is_sel else (QColor("#141311") if idx % 2 else QColor("#171614"))
             p.fillRect(0, y, self.width(), TRACK_H, bg)
 
             # Left color stripe
-            p.fillRect(0, y + 3, 4, TRACK_H - 6, QColor(obj.track_color))
+            p.fillRect(0, y + 6, 3, TRACK_H - 12, QColor("#f06449" if is_sel else obj.track_color))
 
             # Type icon badge
             icon = OBJECT_CATALOG.get(obj.kind, {}).get("icon", "◆")
@@ -115,11 +115,11 @@ class _TrackHeaderPanel(QWidget):
             p.drawText(add_rect, Qt.AlignmentFlag.AlignCenter, "+")
 
             # Row divider
-            p.setPen(QPen(QColor("#23283d"), 1))
+            p.setPen(QPen(QColor("#221f1c"), 1))
             p.drawLine(0, y + TRACK_H - 1, self.width(), y + TRACK_H - 1)
 
         # Right border
-        p.setPen(QPen(QColor("#2a3048"), 1))
+        p.setPen(QPen(QColor("#292622"), 1))
         p.drawLine(self.width() - 1, 0, self.width() - 1, self.height())
 
     def mousePressEvent(self, event: QMouseEvent) -> None:
@@ -242,7 +242,7 @@ class _TimelineTracksCanvas(QWidget):
     def paintEvent(self, _event) -> None:
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-        p.fillRect(self.rect(), QColor("#111420"))
+        p.fillRect(self.rect(), QColor("#100f0e"))
 
         if not self._project:
             return
@@ -251,23 +251,23 @@ class _TimelineTracksCanvas(QWidget):
         n_rows = len(self._project.objects)
 
         # Ruler background
-        p.fillRect(0, 0, self.width(), RULER_H, QColor("#1a1e2e"))
+        p.fillRect(0, 0, self.width(), RULER_H, QColor("#171614"))
 
         # Track lanes
         for idx, obj in enumerate(self._project.objects):
             y = RULER_H + idx * TRACK_H
             is_sel = obj.id == self._selected_obj_id
-            lane_bg = QColor("#182236") if is_sel else (QColor("#121624") if idx % 2 else QColor("#151929"))
+            lane_bg = QColor("#1d1614") if is_sel else (QColor("#11100f") if idx % 2 else QColor("#141311"))
             p.fillRect(0, y, self.width(), TRACK_H, lane_bg)
-            p.setPen(QPen(QColor("#20263b"), 1))
+            p.setPen(QPen(QColor("#211e1b"), 1))
             p.drawLine(0, y + TRACK_H - 1, self.width(), y + TRACK_H - 1)
 
         if n_rows == 0:
-            p.setPen(QColor("#64748b"))
+            p.setPen(QColor("#847e73"))
             p.drawText(
                 QRectF(0, RULER_H, self.width(), 80),
                 Qt.AlignmentFlag.AlignCenter,
-                "Add objects from the Library on the left to create animation tracks",
+                "Add an element on the left to start animating",
             )
 
         # Ruler ticks & vertical grid lines
@@ -336,38 +336,42 @@ class _TimelineTracksCanvas(QWidget):
             p.fillRect(QRectF(r.left() + 2, r.top() + 5, 2.5, r.height() - 10), grip_col)
             p.fillRect(QRectF(r.right() - 4.5, r.top() + 5, 2.5, r.height() - 10), grip_col)
 
-            # Clip label + duration
+            # Clip label + duration (elide title cleanly to prevent overlap!)
             p.save()
             p.setClipRect(r.adjusted(6, 0, -6, 0))
+            show_dur = r.width() > 118
+            dur_reserve = 46 if show_dur else 0
+            label_rect = r.adjusted(8, 0, -8 - dur_reserve, 0)
             p.setFont(clip_font)
-            p.setPen(QColor("#ffffff"))
-            p.drawText(r.adjusted(8, 0, -8, 0), Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, clip.anim_type)
-            if r.width() > 96:
+            p.setPen(QColor("#faf9f6"))
+            elided = p.fontMetrics().elidedText(clip.anim_type, Qt.TextElideMode.ElideRight, max(12, int(label_rect.width())))
+            p.drawText(label_rect, Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, elided)
+            if show_dur:
                 p.setFont(meta_font)
-                p.setPen(QColor(255, 255, 255, 200))
+                p.setPen(QColor(250, 249, 246, 200))
                 p.drawText(r.adjusted(8, 0, -8, 0), Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight, f"{cdur:.2f}s")
             p.restore()
 
         # Magnetic snap guide
         if self._snap_x is not None:
-            p.setPen(QPen(QColor("#38bdf8"), 1.2, Qt.PenStyle.DashLine))
+            p.setPen(QPen(QColor("#5cc3e0"), 1.2, Qt.PenStyle.DashLine))
             p.drawLine(QPointF(self._snap_x, RULER_H), QPointF(self._snap_x, self.height()))
 
-        # Playhead (glowing amber)
+        # Playhead (editorial vermilion)
         px = self._t_to_x(self._current_time)
-        p.setPen(QPen(QColor(245, 158, 11, 60), 6.0))
+        p.setPen(QPen(QColor(240, 100, 73, 55), 6.0))
         p.drawLine(QPointF(px, RULER_H), QPointF(px, self.height()))
-        p.setPen(QPen(QColor("#f59e0b"), 2.0))
+        p.setPen(QPen(QColor("#f06449"), 2.0))
         p.drawLine(QPointF(px, RULER_H - 6), QPointF(px, self.height()))
         cap = QPolygonF([
-            QPointF(px - 7, 2),
-            QPointF(px + 7, 2),
-            QPointF(px + 7, 13),
-            QPointF(px, 22),
-            QPointF(px - 7, 13),
+            QPointF(px - 6, 3),
+            QPointF(px + 6, 3),
+            QPointF(px + 6, 13),
+            QPointF(px, 21),
+            QPointF(px - 6, 13),
         ])
-        p.setBrush(QColor("#f59e0b"))
-        p.setPen(QPen(QColor("#fef3c7"), 1.0))
+        p.setBrush(QColor("#f06449"))
+        p.setPen(QPen(QColor("#f3efe6"), 1.0))
         p.drawPolygon(cap)
 
     def _hit_test_clip(self, pos: QPointF) -> tuple[AnimationClip | None, str]:
@@ -598,8 +602,9 @@ class TimelineWidget(QWidget):
 
         # Toolbar
         tb_widget = QWidget()
+        tb_widget.setObjectName("timelineTopBar")
         tb_widget.setFixedHeight(34)
-        tb_widget.setStyleSheet("background-color: #161925; border-bottom: 1px solid #2a3048;")
+        tb_widget.setStyleSheet("#timelineTopBar { background-color: #141311; border-bottom: 1px solid #292622; }")
         tb = QHBoxLayout(tb_widget)
         tb.setContentsMargins(8, 2, 8, 2)
         tb.setSpacing(6)
