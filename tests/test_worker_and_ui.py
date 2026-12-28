@@ -166,6 +166,45 @@ def test_mainwindow_loads_showcase_py_script(qapp, tmp_path: Path) -> None:
         win.close()
 
 
+def test_fourier_epicycles_animates_and_exports_mp4(qapp, tmp_path: Path) -> None:
+    from PySide6.QtCore import QEventLoop, QTimer
+    from manim_studio.codegen.generator import generate_manim_code
+    from manim_studio.engine.manim_worker import _prepare_project_state, _render_from_state
+    from manim_studio.engine.video_exporter import VideoExporter
+
+    proj = Project.load(EXAMPLES_DIR / "fourier_epicycles_heart.mstudio.json")
+    st = _prepare_project_state(1, proj.to_dict())
+    b1, w, h, _, _ = _render_from_state(st, 2.5, 320, 180)
+    b2, _, _, _, _ = _render_from_state(st, 5.5, 320, 180)
+    a1 = np.frombuffer(b1, dtype=np.uint8).reshape((h, w, 4))
+    a2 = np.frombuffer(b2, dtype=np.uint8).reshape((h, w, 4))
+    assert float(np.mean(np.abs(a1.astype(float) - a2.astype(float)))) > 0.3
+
+    code = generate_manim_code(proj)
+    assert "np.fft.fft" in code and "TracedPath" in code and "always_redraw" in code
+
+    # Ensure switching to Custom IDE from Inspector tab never produces empty code
+    win = MainWindow(start_worker=False, project_path=EXAMPLES_DIR / "fourier_epicycles_heart.mstudio.json")
+    try:
+        assert win.right_tabs.currentWidget() is win.inspector
+        win._on_editor_mode_changed("custom")
+        assert "class MainScene(Scene):" in win.code_editor.code()
+    finally:
+        win.close()
+
+    # Export real MP4 via VideoExporter QProcess
+    exp = VideoExporter()
+    loop = QEventLoop()
+    result: dict = {}
+    exp.export_finished.connect(lambda ok, path, err: (result.update(ok=ok, path=path, err=err), loop.quit()))
+    out_mp4 = tmp_path / "fourier_heart.mp4"
+    exp.export_code(code, str(out_mp4), quality_flag="-ql", fps=15, is_gif=False)
+    QTimer.singleShot(60000, loop.quit)
+    loop.exec()
+    assert result.get("ok") is True, result.get("err")
+    assert out_mp4.exists() and out_mp4.stat().st_size > 10000
+
+
 def test_mainwindow_loads_example_and_undo_redo(qapp) -> None:
     ex_path = EXAMPLES_DIR / "linear_transformation_grid.mstudio.json"
     win = MainWindow(start_worker=False, project_path=ex_path)

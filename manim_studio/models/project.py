@@ -262,6 +262,26 @@ OBJECT_CATALOG: dict[str, dict[str, Any]] = {
             "subpaths": [[[-1.5, 0.0], [-0.5, 1.2], [0.5, -1.2], [1.5, 0.0]]],
         },
     },
+    "fourier_epicycles": {
+        "label": "Fourier Epicycles",
+        "category": "Lines & Graphs",
+        "icon": "◌",
+        "default_entrance": "Create",
+        "color": "#f472b6",
+        "fill_color": "#f472b6",
+        "fill_opacity": 0.0,
+        "params": {
+            "shape": "heart",
+            "harmonics": 15,
+            "radius_scale": 0.145,
+            "circle_color": "#38bdf8",
+            "alt_circle_color": "#818cf8",
+            "vector_color": "#e2e8f0",
+            "tip_color": "#fb7185",
+            "ref_color": "#1e293b",
+            "show_ref": True,
+        },
+    },
 }
 
 ANIMATION_CATEGORIES: dict[str, str] = {

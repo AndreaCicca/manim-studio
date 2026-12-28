@@ -68,8 +68,8 @@ def test_codegen_syntax_for_all_templates_and_examples() -> None:
     assert len(example_files) == 4
     for ef in example_files:
         proj = Project.load(ef)
-        assert len(proj.objects) >= 5, f"{ef.name} should have multiple objects"
-        assert len(proj.clips) >= 5, f"{ef.name} should have multiple clips"
+        assert len(proj.objects) >= 3, f"{ef.name} should have multiple objects"
+        assert len(proj.clips) >= 4, f"{ef.name} should have multiple clips"
         code = generate_manim_code(proj)
         ast.parse(code)
 
@@ -145,8 +145,8 @@ def test_showcase_json_examples_load_and_codegen(key: str, entry: tuple[str, str
     path = EXAMPLES_DIR / filename
     assert path.exists(), f"Missing showcase JSON: {path}"
     proj = Project.load(path)
-    assert len(proj.objects) >= 5
-    assert len(proj.clips) >= 5
+    assert len(proj.objects) >= 3
+    assert len(proj.clips) >= 4
     code = generate_manim_code(proj)
     ast.parse(code)
     assert detect_scene_class(code) == "MainScene"

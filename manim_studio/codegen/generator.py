@@ -182,6 +182,8 @@ def _object_expr(obj: SceneObject) -> list[str]:
                 method = "set_points" if len(sp) >= 4 and len(sp) % 4 == 0 else "set_points_smoothly"
                 sub_exprs.append(f"VMobject().{method}(np.array({pts_lit}))")
             lines.append(f"VGroup({', '.join(sub_exprs)})" if sub_exprs else "VMobject()")
+    elif kind == "fourier_epicycles":
+        lines.append("VMobject()")
     else:
         lines.append("Circle()")
     return lines
@@ -307,6 +309,71 @@ def _clip_anim_expr_plain(clip: AnimationClip, var_name: str, var_map: dict[str,
     return f"FadeIn({var_name})"
 
 
+def _emit_fourier_object_setup(obj: SceneObject, var: str, lines: list[str]) -> str:
+    """Emit authentic DFT + ValueTracker + always_redraw epicycles + TracedPath setup."""
+    p = obj.params
+    shape = str(p.get("shape", "heart"))
+    harmonics = max(1, int(p.get("harmonics", 15)))
+    rscale = _fmt_float(p.get("radius_scale", 0.145))
+    c1 = str(p.get("circle_color", "#38bdf8"))
+    c2 = str(p.get("alt_circle_color", "#818cf8"))
+    vec_col = str(p.get("vector_color", "#e2e8f0"))
+    tip_col = str(p.get("tip_color", "#fb7185"))
+    ref_col = str(p.get("ref_color", "#1e293b"))
+    show_ref = bool(p.get("show_ref", True))
+    sc = _fmt_float(obj.scale)
+    ox = _fmt_float(obj.x)
+    oy = _fmt_float(obj.y)
+
+    lines.append(f"        # Procedural Fourier Epicycles ({shape}, {harmonics} harmonics)")
+    lines.append(f"        _ts_{var} = np.linspace(0, 2 * np.pi, 180, endpoint=False)")
+    if shape == "star":
+        lines.append(f"        _r_{var} = 1.65 + 0.72 * np.cos(5.0 * _ts_{var})")
+        lines.append(f"        _z_{var} = (_r_{var} * np.cos(_ts_{var}) + 1j * _r_{var} * np.sin(_ts_{var})) * ({rscale} / 0.145)")
+    elif shape == "infinity":
+        lines.append(f"        _d_{var} = 1.0 + np.sin(_ts_{var}) ** 2")
+        lines.append(f"        _z_{var} = (2.65 * np.cos(_ts_{var}) / _d_{var} + 1j * 2.65 * np.sin(_ts_{var}) * np.cos(_ts_{var}) / _d_{var}) * ({rscale} / 0.145)")
+    elif shape == "clover":
+        lines.append(f"        _r_{var} = 2.25 * np.cos(3.0 * _ts_{var})")
+        lines.append(f"        _z_{var} = (_r_{var} * np.cos(_ts_{var}) + 1j * _r_{var} * np.sin(_ts_{var})) * ({rscale} / 0.145)")
+    else:
+        lines.append(f"        _xs_{var} = 16.0 * np.sin(_ts_{var}) ** 3")
+        lines.append(f"        _ys_{var} = 13.0 * np.cos(_ts_{var}) - 5.0 * np.cos(2 * _ts_{var}) - 2.0 * np.cos(3 * _ts_{var}) - np.cos(4 * _ts_{var})")
+        lines.append(f"        _z_{var} = (_xs_{var} + 1j * _ys_{var}) * {rscale} - 0.15j")
+
+    lines.append(f"        _fft_{var} = np.fft.fft(_z_{var}) / len(_z_{var})")
+    lines.append(f"        _freqs_{var} = np.fft.fftfreq(len(_z_{var}), d=1.0 / len(_z_{var}))")
+    lines.append(f"        _comps_{var} = sorted([(int(round(f)), complex(c), float(abs(c))) for f, c in zip(_freqs_{var}, _fft_{var}) if abs(c) > 0.008], key=lambda item: item[2], reverse=True)[:{harmonics}]")
+    lines.append(f"        _phase_{var} = ValueTracker(0.0)")
+    lines.append(f"        _origin_{var} = np.array([{ox}, {oy}, 0.0])")
+    lines.append(f"        def _tip_{var}(t_val):")
+    lines.append(f"            pos = _origin_{var}.copy()")
+    lines.append(f"            for freq, coeff, _amp in _comps_{var}:")
+    lines.append(f"                v = coeff * np.exp(1j * freq * t_val)")
+    lines.append(f"                pos = pos + np.array([v.real, v.imag, 0.0]) * {sc}")
+    lines.append(f"            return pos")
+    lines.append(f"        def _build_epi_{var}():")
+    lines.append(f"            t_val = _phase_{var}.get_value()")
+    lines.append(f"            g = VGroup()")
+    lines.append(f"            pos = _origin_{var}.copy()")
+    lines.append(f"            for idx, (freq, coeff, amp) in enumerate(_comps_{var}):")
+    lines.append(f"                v = coeff * np.exp(1j * freq * t_val)")
+    lines.append(f"                nxt = pos + np.array([v.real, v.imag, 0.0]) * {sc}")
+    lines.append(f"                cc = {c1!r} if idx % 2 == 0 else {c2!r}")
+    lines.append(f"                circ = Circle(radius=max(0.005, amp * {sc}), stroke_color=cc, stroke_width=1.4, stroke_opacity=0.52).move_to(pos)")
+    lines.append(f"                vec = Line(pos, nxt, color={vec_col!r}, stroke_width=1.8, stroke_opacity=0.9)")
+    lines.append(f"                g.add(circ, vec)")
+    lines.append(f"                pos = nxt")
+    lines.append(f"            g.add(Dot(pos, radius=0.18 * {sc}, color={tip_col!r}, fill_opacity=0.28), Dot(pos, radius=0.075 * {sc}, color={tip_col!r}))")
+    lines.append(f"            return g")
+    lines.append(f"        _epi_{var} = always_redraw(_build_epi_{var})")
+    lines.append(f"        _proxy_{var} = always_redraw(lambda: Dot(_tip_{var}(_phase_{var}.get_value()), radius=0.001, fill_opacity=0.0))")
+    if show_ref:
+        lines.append(f"        _ref_{var} = VMobject(stroke_color={ref_col!r}, stroke_width=2.0).set_points_smoothly([_tip_{var}(t) for t in np.linspace(0, 2 * np.pi, 180)])")
+    lines.append(f"        {var} = TracedPath(_proxy_{var}.get_center, stroke_color={obj.color!r}, stroke_width={_fmt_float(obj.stroke_width)}, dissipating_time=None)")
+    return var
+
+
 def generate_manim_code(project: Project) -> str:
     """Generate clean, standalone Manim CE Python code from a visual Project."""
     lines: list[str] = [
@@ -331,11 +398,20 @@ def generate_manim_code(project: Project) -> str:
 
     used_names: set[str] = {"self", "np", "x"}
     var_map: dict[str, str] = {}
+    fourier_vars: dict[str, str] = {}
     initially_visible_vars: list[str] = []
 
     for idx, obj in enumerate(visible_objects, start=1):
         var = _sanitize_var_name(obj.name, f"{obj.kind}_{idx}", used_names)
         var_map[obj.id] = var
+
+        if obj.kind == "fourier_epicycles":
+            _emit_fourier_object_setup(obj, var, lines)
+            fourier_vars[obj.id] = var
+            if obj.initially_visible:
+                initially_visible_vars.append(var)
+            continue
+
         ctor = _object_expr(obj)[0]
         lines.append(f"        {var} = {ctor}")
 
@@ -422,8 +498,21 @@ def generate_manim_code(project: Project) -> str:
 
             if len(cluster) == 1:
                 c = cluster[0]
-                expr = _clip_anim_expr(c, var_map[c.object_id], var_map)
-                lines.append(f"        self.play({expr})")
+                if c.anim_type == "Create" and c.object_id in fourier_vars:
+                    fv = fourier_vars[c.object_id]
+                    fobj = project.get_object(c.object_id)
+                    show_ref = bool(fobj.params.get("show_ref", True)) if fobj else True
+                    if show_ref:
+                        lines.append(f"        self.add(_ref_{fv}, _proxy_{fv}, {fv}, _epi_{fv})")
+                    else:
+                        lines.append(f"        self.add(_proxy_{fv}, {fv}, _epi_{fv})")
+                    lines.append(
+                        f"        self.play(_phase_{fv}.animate.set_value(2 * np.pi), run_time={_fmt_float(c.duration)}, rate_func=rate_functions.{c.rate_func})"
+                    )
+                    lines.append(f"        self.remove(_epi_{fv}, _proxy_{fv})")
+                else:
+                    expr = _clip_anim_expr(c, var_map[c.object_id], var_map)
+                    lines.append(f"        self.play({expr})")
                 cursor = max(cursor, c.end_time)
             else:
                 same_window = all(

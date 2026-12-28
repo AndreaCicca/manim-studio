@@ -15,11 +15,13 @@ from PySide6.QtWidgets import (
     QDockWidget,
     QFileDialog,
     QFormLayout,
+    QHBoxLayout,
     QInputDialog,
     QLabel,
     QLineEdit,
     QMainWindow,
     QMessageBox,
+    QPushButton,
     QTabWidget,
     QToolBar,
     QVBoxLayout,
@@ -57,19 +59,23 @@ from manim_studio.ui.timeline_widget import TimelineWidget
 
 
 class _ExportDialog(QDialog):
-    def __init__(self, default_name: str, parent=None) -> None:
+    def __init__(self, default_name: str, default_dir: Path | None = None, parent=None) -> None:
         super().__init__(parent)
         self.setWindowTitle("Export Manim Animation")
-        self.setMinimumWidth(420)
+        self.setMinimumWidth(460)
         vl = QVBoxLayout(self)
         form = QFormLayout()
 
-        self.ed_path = QLineEdit(str(Path.home() / "Desktop" / f"{default_name}.mp4"))
-        form.addRow("Output File", self.ed_path)
-
-        btn_browse = QAction("Browse…", self)
-        self.ed_path.addAction(btn_browse, QLineEdit.ActionPosition.TrailingPosition)
-        btn_browse.triggered.connect(self._browse)
+        base_dir = default_dir if (default_dir and default_dir.exists()) else (Path.home() / "Movies")
+        if not base_dir.exists():
+            base_dir = Path.home()
+        path_row = QHBoxLayout()
+        self.ed_path = QLineEdit(str(base_dir / f"{default_name}.mp4"))
+        btn_browse = QPushButton("Browse…")
+        btn_browse.clicked.connect(self._browse)
+        path_row.addWidget(self.ed_path, 1)
+        path_row.addWidget(btn_browse)
+        form.addRow("Output File", path_row)
 
         self.cb_format = QComboBox()
         self.cb_format.addItem("MP4 Video", "mp4")
@@ -395,12 +401,12 @@ class MainWindow(QMainWindow):
         self._project_rev += 1
         self._code_dirty = True
 
-    def _sync_code_if_needed(self) -> None:
-        if not self._code_dirty:
+    def _sync_code_if_needed(self, force: bool = False) -> None:
+        if not force and not self._code_dirty:
             return
         if self.code_editor.mode() != "visual":
             return
-        if self.right_tabs.currentWidget() is not self.code_editor:
+        if not force and self.right_tabs.currentWidget() is not self.code_editor:
             return
         self._code_dirty = False
         self.code_editor.set_visual_code(generate_manim_code(self.project))
@@ -760,6 +766,9 @@ class MainWindow(QMainWindow):
 
     # ---- Dual Mode / Custom Code IDE ----
     def _on_editor_mode_changed(self, mode: str) -> None:
+        if mode == "custom" and not self.code_editor.code().strip():
+            self._sync_code_if_needed(force=True)
+            self.code_editor.load_visual_into_custom()
         self._custom_mode = mode == "custom"
         self.canvas.set_mode(mode)
         if self._custom_mode:
@@ -768,13 +777,19 @@ class MainWindow(QMainWindow):
                 self._show_custom_frame(self.current_time)
         else:
             self.statusBar().showMessage("Visual Sync mode")
+            self._sync_code_if_needed(force=True)
             self._request_current_frame()
 
     def _on_f5_run(self) -> None:
         if not self._custom_mode:
+            self._sync_code_if_needed(force=True)
             self.code_editor.set_mode("custom", emit=True)
             self.right_tabs.setCurrentWidget(self.code_editor)
-        self.run_custom_code(self.code_editor.code())
+        code = self.code_editor.code()
+        if not code.strip():
+            code = generate_manim_code(self.project)
+            self.code_editor.set_custom_code(code, emit=False)
+        self.run_custom_code(code)
 
     def run_custom_code(self, code: str) -> None:
         self.bottom_tabs.setCurrentWidget(self.console)
@@ -831,7 +846,8 @@ class MainWindow(QMainWindow):
 
     def export_video_dialog(self) -> None:
         safe_name = self.project.settings.name.lower().replace(" ", "_") or "manim_animation"
-        dlg = _ExportDialog(safe_name, self)
+        default_dir = self.project_path.parent if self.project_path else None
+        dlg = _ExportDialog(safe_name, default_dir=default_dir, parent=self)
         if dlg.exec() != QDialog.DialogCode.Accepted:
             return
         out_path, qflag, is_gif = dlg.values()
@@ -839,7 +855,7 @@ class MainWindow(QMainWindow):
             return
         self.bottom_tabs.setCurrentWidget(self.console)
         self.console.set_busy(True)
-        code = self.code_editor.code() if self._custom_mode else generate_manim_code(self.project)
+        code = self.code_editor.code() if (self._custom_mode and self.code_editor.code().strip()) else generate_manim_code(self.project)
         self.exporter.export_code(
             code,
             out_path,
@@ -852,7 +868,7 @@ class MainWindow(QMainWindow):
         path, _ = QFileDialog.getSaveFileName(self, "Export Manim Script", "scene.py", "Python (*.py)")
         if not path:
             return
-        code = self.code_editor.code() if self._custom_mode else generate_manim_code(self.project)
+        code = self.code_editor.code() if (self._custom_mode and self.code_editor.code().strip()) else generate_manim_code(self.project)
         Path(path).write_text(code, encoding="utf-8")
         self.statusBar().showMessage(f"Script exported to {path}", 5000)
 

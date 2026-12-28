@@ -9,7 +9,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from PySide6.QtCore import QObject, QProcess, Signal
+from PySide6.QtCore import QObject, QProcess, QProcessEnvironment, Signal
 
 
 def detect_scene_class(code: str) -> str:
@@ -144,11 +144,34 @@ class VideoExporter(QObject):
 
     def _start_proc(self, program: str, args: list[str], on_done) -> None:
         proc = QProcess(self)
+        env = QProcessEnvironment.systemEnvironment()
+        path_val = env.value("PATH", "")
+        parts = [p for p in path_val.split(":") if p]
+        for extra in ("/opt/homebrew/bin", "/usr/local/bin"):
+            if extra not in parts:
+                parts.append(extra)
+        env.insert("PATH", ":".join(parts))
+        proc.setProcessEnvironment(env)
         proc.readyReadStandardOutput.connect(self._on_stdout)
         proc.readyReadStandardError.connect(self._on_stderr)
+        proc.errorOccurred.connect(self._on_proc_error)
         proc.finished.connect(on_done)
         self._proc = proc
         proc.start(program, args)
+
+    def _on_proc_error(self, _err) -> None:
+        if not self._proc:
+            return
+        msg = f"Process failed to start or crashed: {self._proc.errorString()}"
+        self.log_output.emit(msg, True)
+        if self._mode == "export":
+            self._mode = "idle"
+            self.progress_changed.emit(0)
+            self.export_finished.emit(False, "", msg)
+        elif self._mode in ("preview_manim", "preview_ffmpeg"):
+            self._mode = "idle"
+            self.progress_changed.emit(0)
+            self.preview_ready.emit(False, [], self._preview_fps, msg)
 
     def _on_stdout(self) -> None:
         if not self._proc:
@@ -197,8 +220,15 @@ class VideoExporter(QObject):
             self.export_finished.emit(False, "", f"No output {ext} file produced.")
             return
         dest = Path(self._target_output)
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(found, dest)
+        try:
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(found, dest)
+        except Exception as exc:
+            err_msg = f"Failed to save output file '{dest}': {exc}"
+            self.log_output.emit(err_msg, True)
+            self.progress_changed.emit(0)
+            self.export_finished.emit(False, "", err_msg)
+            return
         self.progress_changed.emit(100)
         self.log_output.emit(f"Export complete: {dest}", False)
         self.export_finished.emit(True, str(dest), "")

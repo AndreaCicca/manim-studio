@@ -70,6 +70,10 @@ from manim import (  # noqa: E402
 )
 from manim.animation.animation import prepare_animation  # noqa: E402
 
+from manim_studio.models.fourier_math import (  # noqa: E402
+    compute_fourier_components,
+    eval_epicycle_curve,
+)
 from manim_studio.models.project import AnimationClip, Project, SceneObject  # noqa: E402
 
 # Avoid polluting cwd with preview logs or media unless MathTex compiles tex.
@@ -78,6 +82,79 @@ manim_config.progress_bar = "none"
 
 # Cache expensive template mobjects (Text / MathTex / Axes) keyed by params signature.
 _TEMPLATE_CACHE: dict[str, tuple[Any, str | None]] = {}
+_FOURIER_CACHE: dict[tuple[str, int, float], tuple[list[tuple[int, complex, float]], np.ndarray]] = {}
+
+
+def _get_fourier_data(obj: SceneObject) -> tuple[list[tuple[int, complex, float]], np.ndarray]:
+    p = obj.params
+    shape = str(p.get("shape", "heart"))
+    harmonics = max(1, int(p.get("harmonics", 15)))
+    radius_scale = float(p.get("radius_scale", 0.145))
+    key = (shape, harmonics, round(radius_scale, 4))
+    if key not in _FOURIER_CACHE:
+        _FOURIER_CACHE[key] = compute_fourier_components(shape, harmonics, radius_scale)
+    return _FOURIER_CACHE[key]
+
+
+def _build_fourier_epicycles_mob(
+    obj: SceneObject,
+    phase_rad: float,
+    show_epicycles: bool = True,
+    override_color: str | None = None,
+) -> Any:
+    """Build exact live Fourier epicycles group (nested circles + vectors + tip + traced curve)."""
+    components, dense_pts = _get_fourier_data(obj)
+    p = obj.params
+    origin = np.array([obj.x, obj.y, 0.0], dtype=float)
+    sc = max(0.05, float(obj.scale))
+    curve_color = override_color or obj.color
+    c1 = str(p.get("circle_color", "#38bdf8"))
+    c2 = str(p.get("alt_circle_color", "#818cf8"))
+    vec_col = str(p.get("vector_color", "#e2e8f0"))
+    tip_col = str(p.get("tip_color", "#fb7185"))
+    ref_col = str(p.get("ref_color", "#1e293b"))
+    show_ref = bool(p.get("show_ref", True))
+
+    group = VGroup()
+
+    if show_ref:
+        ref = VMobject(stroke_color=ref_col, stroke_width=2.0)
+        ref.set_points_smoothly(dense_pts * sc + origin)
+        group.add(ref)
+
+    # Traced curve from 0 to phase_rad ending EXACTLY at tip of final phasor
+    clamped = max(0.0, min(2.0 * np.pi, float(phase_rad)))
+    if clamped >= 2.0 * np.pi - 1e-4:
+        traced = VMobject(stroke_color=curve_color, stroke_width=obj.stroke_width)
+        traced.set_points_smoothly(dense_pts * sc + origin)
+        group.add(traced)
+    elif clamped > 0.02:
+        n_pts = max(8, int(round(150 * clamped / (2.0 * np.pi))))
+        ts = np.linspace(0.0, clamped, n_pts, endpoint=True)
+        pts = eval_epicycle_curve(components, ts) * sc + origin
+        traced = VMobject(stroke_color=curve_color, stroke_width=obj.stroke_width)
+        traced.set_points_smoothly(pts)
+        group.add(traced)
+
+    if show_epicycles:
+        pos = origin.copy()
+        for idx, (freq, coeff, amp) in enumerate(components):
+            val = coeff * np.exp(1j * freq * clamped)
+            nxt = pos + np.array([val.real, val.imag, 0.0], dtype=float) * sc
+            circ_col = c1 if idx % 2 == 0 else c2
+            circ = Circle(radius=max(0.005, amp * sc), stroke_color=circ_col, stroke_width=1.4, stroke_opacity=0.52)
+            circ.move_to(pos)
+            vec = Line(pos, nxt, color=vec_col, stroke_width=1.8, stroke_opacity=0.9)
+            group.add(circ, vec)
+            pos = nxt
+        glow = Dot(pos, radius=0.18 * sc, color=tip_col, fill_opacity=0.28)
+        dot = Dot(pos, radius=0.075 * sc, color=tip_col)
+        group.add(glow, dot)
+
+    group.set_z_index(obj.z_index)
+    if abs(obj.opacity - 1.0) > 1e-4:
+        group.set_opacity(max(0.0, min(1.0, obj.opacity)))
+    return group
 
 _SAFE_MATH_ENV: dict[str, Any] = {
     "__builtins__": {},
@@ -366,6 +443,10 @@ def _build_base_mobject(obj: SceneObject) -> tuple[Any, str | None]:
         else:
             mob = VGroup(*vms)
 
+    elif kind == "fourier_epicycles":
+        # Base static template = completed curve (for bbox & post-Create state)
+        return _build_fourier_epicycles_mob(obj, phase_rad=2.0 * np.pi, show_epicycles=False), warning
+
     else:
         mob = Circle(radius=1.0)
         mob.set_stroke(color=obj.color, width=obj.stroke_width)
@@ -645,6 +726,23 @@ def _render_from_state(
         oid = clip.object_id
         ct = clip.anim_type
         finished = clip.end_time <= t + 1e-6
+        src_obj = project.get_object(oid)
+
+        # Procedural live Fourier Epicycles sweep during active Create clip
+        if (
+            not finished
+            and ct == "Create"
+            and src_obj is not None
+            and src_obj.kind == "fourier_epicycles"
+        ):
+            raw_alpha = max(0.0, min(1.0, (t - clip.start_time) / max(clip.duration, 1e-6)))
+            rf = _get_rate_func(clip.rate_func)
+            phase = float(rf(raw_alpha)) * 2.0 * np.pi
+            live_mob = _build_fourier_epicycles_mob(src_obj, phase_rad=phase, show_epicycles=True)
+            cloned_mobs[oid] = live_mob
+            visible_ids.add(oid)
+            mutated_ids.add(oid)
+            continue
 
         if finished:
             if ct in _INTRODUCERS:

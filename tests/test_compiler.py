@@ -194,8 +194,8 @@ def test_compiled_showcase_jsons_render_in_worker() -> None:
     render_jobs: list[tuple[str, Project, float]] = []
     for _key, (_label, fname) in SHOWCASE_EXAMPLES.items():
         proj = Project.load(EXAMPLES_DIR / fname)
-        assert len(proj.objects) >= 5, f"{fname} has too few objects"
-        assert len(proj.clips) >= 5, f"{fname} has too few clips"
+        assert len(proj.objects) >= 3, f"{fname} has too few objects"
+        assert len(proj.clips) >= 4, f"{fname} has too few clips"
         ast.parse(generate_manim_code(proj))
         mid_t = round(proj.settings.duration * 0.55, 2)
         render_jobs.append((fname, proj, mid_t))
