@@ -25,10 +25,11 @@ EXAMPLES_DIR = Path(__file__).resolve().parents[1] / "examples"
 
 def test_examples_dir_contains_only_json() -> None:
     entries = list(EXAMPLES_DIR.rglob("*"))
-    assert len(entries) >= 9
+    assert len(entries) == 4
     for entry in entries:
         assert entry.is_file(), f"Unexpected subdirectory in examples/: {entry}"
         assert entry.name.endswith(".mstudio.json"), f"Non-JSON file in examples/: {entry}"
+        assert entry.stat().st_size < 250 * 1024, f"Example too large: {entry.name}"
 
 
 def test_project_roundtrip_serialization(tmp_path: Path) -> None:
@@ -64,7 +65,7 @@ def test_codegen_syntax_for_all_templates_and_examples() -> None:
         assert any(isinstance(n, ast.ClassDef) and n.name == "MainScene" for n in tree.body)
 
     example_files = sorted(EXAMPLES_DIR.glob("*.mstudio.json"))
-    assert len(example_files) >= 9
+    assert len(example_files) == 4
     for ef in example_files:
         proj = Project.load(ef)
         assert len(proj.objects) >= 5, f"{ef.name} should have multiple objects"

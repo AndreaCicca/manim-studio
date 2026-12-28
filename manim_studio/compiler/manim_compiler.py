@@ -567,7 +567,8 @@ class _CompilerHarness:
                         obj.stroke_width = updated.stroke_width
                     self._add_clip(oid, "Create", t0, dur, rf)
 
-        # Capture baked snapshot of always_redraw mobjects (at end state)
+        # Capture baked snapshot of always_redraw mobjects (at end state) ONCE.
+        # Do NOT overwrite child objects with the full parent VGroup (which caused Nx duplication).
         for dyn_mob, name_hint in self.always_redraw_mobs:
             if not self.warned_always_redraw:
                 self.diag(
@@ -576,18 +577,10 @@ class _CompilerHarness:
                     "a static snapshot at the ValueTracker end state was imported.",
                 )
                 self.warned_always_redraw = True
+            # Drop stale mapping for dyn_mob container so register_mobject snapshots final children cleanly
+            self.mob_to_ids.pop(id(dyn_mob), None)
             ids = self.register_mobject(dyn_mob, name_hint=name_hint, initially_visible=False)
             for oid in ids:
-                obj = self.project.get_object(oid)
-                if obj is not None:
-                    updated = decompile_mobject(dyn_mob, name=obj.name, z_index=obj.z_index, obj_id=oid)
-                    obj.x, obj.y = updated.x, updated.y
-                    obj.kind = updated.kind
-                    obj.params = updated.params
-                    obj.color = updated.color
-                    obj.fill_color = updated.fill_color
-                    obj.fill_opacity = updated.fill_opacity
-                    obj.stroke_width = updated.stroke_width
                 self._add_clip(oid, "FadeIn", t0, min(dur, 0.6), "smooth")
 
 

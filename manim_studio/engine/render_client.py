@@ -14,22 +14,25 @@ from manim_studio.models.project import Project
 
 
 class ManimRenderClient(QObject):
-    """Manages a persistent manim_worker subprocess with coalescing & LRU frame cache."""
+    """Manages a persistent manim_worker subprocess with stateful project sync & LRU cache."""
 
     frame_ready = Signal(int, float, QImage, dict, list)  # req_id, time, img, bboxes, warnings
     render_error = Signal(str)
     worker_status = Signal(str)
     log_message = Signal(str)
 
-    def __init__(self, parent: QObject | None = None, cache_size: int = 240) -> None:
+    def __init__(self, parent: QObject | None = None, cache_size: int = 300) -> None:
         super().__init__(parent)
         self._proc: QProcess | None = None
         self._next_req_id = 1
         self._in_flight: dict[str, Any] | None = None
         self._pending: dict[str, Any] | None = None
+        self._pending_sync: dict[str, Any] | None = None
+        self._synced_rev: int = -1
+        self._last_project_dict: dict[str, Any] | None = None
         self._buf = bytearray()
         self._awaiting_header: dict[str, Any] | None = None
-        self._cache: OrderedDict[tuple[str, float, int, int], tuple[QImage, dict, list]] = OrderedDict()
+        self._cache: OrderedDict[tuple[int, float, int, int], tuple[QImage, dict, list]] = OrderedDict()
         self._cache_size = cache_size
         self._restarting = False
         self._shutting_down = False
@@ -53,6 +56,13 @@ class ManimRenderClient(QObject):
         self._proc = proc
         self.worker_status.emit("Starting renderer…")
 
+    def is_busy(self) -> bool:
+        return self._in_flight is not None or self._pending_sync is not None
+
+    def has_cached_frame(self, rev: int, time_s: float, pixel_width: int, pixel_height: int) -> bool:
+        key = (int(rev), round(max(0.0, float(time_s)), 3), int(pixel_width), int(pixel_height))
+        return key in self._cache
+
     def _on_error(self, _err) -> None:
         if self._shutting_down:
             return
@@ -75,7 +85,20 @@ class ManimRenderClient(QObject):
     def _do_restart(self) -> None:
         self._restarting = False
         self._start_worker()
-        self._flush_pending()
+        # Re-sync last known project revision after worker restart
+        if self._last_project_dict is not None and self._synced_rev >= 0:
+            self._pending_sync = {
+                "cmd": "set_project",
+                "request_id": self._alloc_req_id(),
+                "rev": self._synced_rev,
+                "project": self._last_project_dict,
+            }
+        self._flush_next()
+
+    def _alloc_req_id(self) -> int:
+        rid = self._next_req_id
+        self._next_req_id += 1
+        return rid
 
     def _on_stderr(self) -> None:
         if not self._proc:
@@ -107,7 +130,7 @@ class ManimRenderClient(QObject):
                 except Exception as exc:
                     self.render_error.emit(f"Invalid worker response header: {exc}")
                     self._in_flight = None
-                    self._flush_pending()
+                    self._flush_next()
                     return
 
             header = self._awaiting_header
@@ -128,7 +151,7 @@ class ManimRenderClient(QObject):
                 img = QImage(payload, w, h, w * 4, QImage.Format.Format_RGBA8888).copy()
                 bboxes = header.get("bboxes", {})
                 warnings = header.get("warnings", [])
-                if req:
+                if req and req.get("cmd") == "render":
                     cache_key = req["cache_key"]
                     self._cache[cache_key] = (img, bboxes, warnings)
                     self._cache.move_to_end(cache_key)
@@ -137,30 +160,49 @@ class ManimRenderClient(QObject):
                     self.frame_ready.emit(req["request_id"], req["time"], img, bboxes, warnings)
                 self.worker_status.emit("Ready")
             elif header.get("ok"):
+                # Ack from set_project / ping
                 self.worker_status.emit("Ready")
             else:
                 err = str(header.get("error", "Unknown render error"))
                 self.render_error.emit(err)
                 self.worker_status.emit("Error")
 
-            self._flush_pending()
+            self._flush_next()
 
     def clear_cache(self) -> None:
         self._cache.clear()
 
+    def sync_project(self, rev: int, project: Project) -> None:
+        """Send project payload to worker ONLY when rev changes."""
+        rev = int(rev)
+        if rev == self._synced_rev and self._pending_sync is None:
+            return
+        pdict = project.to_dict()
+        self._synced_rev = rev
+        self._last_project_dict = pdict
+        self._pending_sync = {
+            "cmd": "set_project",
+            "request_id": self._alloc_req_id(),
+            "rev": rev,
+            "project": pdict,
+        }
+        if self._in_flight is None:
+            self._flush_next()
+
     def request_frame(
         self,
-        project: Project,
+        rev: int,
         time_s: float,
         pixel_width: int,
         pixel_height: int,
         force: bool = False,
     ) -> int:
-        req_id = self._next_req_id
-        self._next_req_id += 1
+        req_id = self._alloc_req_id()
+        rev = int(rev)
         t_rounded = round(max(0.0, float(time_s)), 3)
-        proj_hash = project.content_hash()
-        cache_key = (proj_hash, t_rounded, int(pixel_width), int(pixel_height))
+        pw = int(pixel_width)
+        ph = int(pixel_height)
+        cache_key = (rev, t_rounded, pw, ph)
 
         if not force and cache_key in self._cache:
             img, bboxes, warnings = self._cache[cache_key]
@@ -168,42 +210,54 @@ class ManimRenderClient(QObject):
             self.frame_ready.emit(req_id, t_rounded, img, bboxes, warnings)
             return req_id
 
-        req = {
+        self._pending = {
+            "cmd": "render",
             "request_id": req_id,
+            "rev": rev,
             "cache_key": cache_key,
             "time": t_rounded,
-            "pixel_width": int(pixel_width),
-            "pixel_height": int(pixel_height),
-            "project": project.to_dict(),
+            "pixel_width": pw,
+            "pixel_height": ph,
         }
-        self._pending = req
         if self._in_flight is None:
-            self._flush_pending()
+            self._flush_next()
         return req_id
 
-    def _flush_pending(self) -> None:
-        if self._pending is None or self._in_flight is not None:
+    def _flush_next(self) -> None:
+        if self._in_flight is not None:
             return
         if self._proc is None or self._proc.state() != QProcess.ProcessState.Running:
             return
-        req = self._pending
-        self._pending = None
-        self._in_flight = req
-        self.worker_status.emit("Rendering…")
-        payload = json.dumps(
-            {
-                "request_id": req["request_id"],
-                "project": req["project"],
-                "time": req["time"],
-                "pixel_width": req["pixel_width"],
-                "pixel_height": req["pixel_height"],
-            }
-        ) + "\n"
-        self._proc.write(payload.encode("utf-8"))
+        # Always flush latest project sync before rendering a frame
+        if self._pending_sync is not None:
+            req = self._pending_sync
+            self._pending_sync = None
+            self._in_flight = req
+            self.worker_status.emit("Syncing scene…")
+            payload = json.dumps(req) + "\n"
+            self._proc.write(payload.encode("utf-8"))
+            return
+        if self._pending is not None:
+            req = self._pending
+            self._pending = None
+            self._in_flight = req
+            self.worker_status.emit("Rendering…")
+            payload = json.dumps(
+                {
+                    "cmd": "render",
+                    "request_id": req["request_id"],
+                    "rev": req["rev"],
+                    "time": req["time"],
+                    "pixel_width": req["pixel_width"],
+                    "pixel_height": req["pixel_height"],
+                }
+            ) + "\n"
+            self._proc.write(payload.encode("utf-8"))
 
     def shutdown(self) -> None:
         self._shutting_down = True
         self._pending = None
+        self._pending_sync = None
         if self._proc is not None:
             if self._proc.state() != QProcess.ProcessState.NotRunning:
                 self._proc.closeWriteChannel()

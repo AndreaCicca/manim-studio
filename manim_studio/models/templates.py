@@ -1015,19 +1015,13 @@ def create_bubble_sort_project() -> Project:
 
 TEMPLATES: dict[str, tuple[str, object]] = {
     "empty": ("Empty Scene", create_empty_project),
-    "fourier": ("Fourier Harmonic Synthesis", create_fourier_synthesis_project),
-    "orbital": ("Solar Orbital Mechanics", create_orbital_mechanics_project),
-    "neural": ("Neural Network Forward Pass", create_neural_network_project),
-    "sorting": ("Sorting Algorithm Visualizer", create_bubble_sort_project),
     "demo": ("ManimStudio Demo", create_demo_project),
-    "axes_wave": ("Axes & Cosine Wave", create_axes_wave_template),
     "geometry": ("Geometry Showcase", create_geometry_showcase_template),
 }
 
 SHOWCASE_EXAMPLES: dict[str, tuple[str, str]] = {
-    "fourier_epicycles": ("Fourier Epicycles (Heart DFT)", "fourier_epicycles_heart.mstudio.json"),
-    "unit_circle": ("Unit Circle → Sine Wave (3B1B)", "unit_circle_sine_wave.mstudio.json"),
     "linear_transform": ("Linear Transformation Grid", "linear_transformation_grid.mstudio.json"),
     "riemann_sum": ("Riemann Sum Convergence", "riemann_integral_convergence.mstudio.json"),
+    "fourier_epicycles": ("Fourier Epicycles (Heart DFT)", "fourier_epicycles_heart.mstudio.json"),
     "lorenz": ("Lorenz Strange Attractor", "lorenz_butterfly.mstudio.json"),
 }

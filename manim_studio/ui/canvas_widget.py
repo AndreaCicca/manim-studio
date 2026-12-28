@@ -817,11 +817,12 @@ class CanvasWidget(QWidget):
         tb.addWidget(lbl_q)
 
         self.combo_preview = QComboBox()
+        self.combo_preview.addItem("180p (Ultra Fast)", 180)
         self.combo_preview.addItem("240p (Fast)", 240)
         self.combo_preview.addItem("360p (Balanced)", 360)
         self.combo_preview.addItem("480p (Sharp)", 480)
         self.combo_preview.addItem("720p (Crisp)", 720)
-        self.combo_preview.setCurrentIndex(1)
+        self.combo_preview.setCurrentIndex(2)
         self.combo_preview.currentIndexChanged.connect(self._on_quality_changed)
         tb.addWidget(self.combo_preview)
 

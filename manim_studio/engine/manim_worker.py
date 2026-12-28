@@ -514,23 +514,46 @@ def _extract_bbox(mob: Any, visible: bool) -> dict[str, Any]:
         }
 
 
-def render_frame(
-    project_dict: dict[str, Any],
-    time_s: float,
-    pixel_width: int,
-    pixel_height: int,
-) -> tuple[bytes, int, int, dict[str, dict[str, Any]], list[str]]:
-    project = Project.from_dict(project_dict)
-    w = max(64, int(pixel_width))
-    h = max(64, int(pixel_height))
-    frame_h = project.settings.frame_height
-    frame_w = frame_h * (w / h)
-    bg = project.settings.background_color
+# Cache Camera instances keyed by (w, h, bg) so Cairo surfaces are reused across frames.
+_CAMERA_CACHE: dict[tuple[int, int, str], Camera] = {}
 
+# Stateful active project cache populated via cmd="set_project" so per-frame render
+# requests are tiny ~80-byte JSON packets with zero re-parsing or template rebuilding.
+_ACTIVE_STATE: dict[str, Any] | None = None
+
+_IN_PLACE_TRANSFORMS = frozenset({"MoveTo", "Shift", "ScaleTo", "RotateBy", "SetColor", "SetOpacity", "ApplyMatrix"})
+_INTRODUCERS = frozenset({"Create", "FadeIn", "Write", "GrowFromCenter", "DrawBorderThenFill", "SpinInFromNothing"})
+_REMOVERS = frozenset({"FadeOut", "Uncreate", "ShrinkToCenter"})
+_EMPHASIS = frozenset({"Indicate", "Circumscribe", "Flash", "Wiggle"})
+
+
+def _get_camera(w: int, h: int, frame_h: float, bg: str) -> Camera:
+    key = (w, h, bg)
+    cam = _CAMERA_CACHE.get(key)
+    if cam is None:
+        frame_w = frame_h * (w / h)
+        cam = Camera(
+            pixel_width=w,
+            pixel_height=h,
+            frame_height=frame_h,
+            frame_width=frame_w,
+            background_color=bg,
+        )
+        if len(_CAMERA_CACHE) >= 8:
+            _CAMERA_CACHE.pop(next(iter(_CAMERA_CACHE)), None)
+        _CAMERA_CACHE[key] = cam
+    cam.reset()
+    return cam
+
+
+def _prepare_project_state(rev: int, project_dict: dict[str, Any]) -> dict[str, Any]:
+    """Parse project once, pre-build base mobjects & static bboxes, and sort clips."""
+    project = Project.from_dict(project_dict)
     warnings: list[str] = []
-    mob_map: dict[str, Any] = {}
+    base_mobs: dict[str, Any] = {}
+    base_bboxes: dict[str, dict[str, Any]] = {}
     z_map: dict[str, int] = {}
-    visible_ids: set[str] = set()
+    init_visible: set[str] = set()
 
     for obj in sorted(project.objects, key=lambda o: o.z_index):
         if not obj.visible:
@@ -538,72 +561,145 @@ def render_frame(
         mob, warn = _build_base_mobject(obj)
         if warn and warn not in warnings:
             warnings.append(warn)
-        mob_map[obj.id] = mob
+        base_mobs[obj.id] = mob
+        base_bboxes[obj.id] = _extract_bbox(mob, obj.initially_visible)
         z_map[obj.id] = obj.z_index
         if obj.initially_visible:
-            visible_ids.add(obj.id)
+            init_visible.add(obj.id)
 
+    sorted_clips = sorted(
+        [c for c in project.clips if c.object_id in base_mobs],
+        key=lambda c: (c.start_time, c.end_time),
+    )
+    return {
+        "rev": rev,
+        "project": project,
+        "base_mobs": base_mobs,
+        "base_bboxes": base_bboxes,
+        "z_map": z_map,
+        "init_visible": init_visible,
+        "sorted_clips": sorted_clips,
+        "warnings": warnings,
+    }
+
+
+def _apply_completed_transform(clip: AnimationClip, mob: Any) -> None:
+    """Fast-forward a completed transform clip in-place without building an Animation."""
+    t = clip.anim_type
+    p = clip.params
+    if t == "MoveTo":
+        mob.move_to([float(p.get("target_x", 0.0)), float(p.get("target_y", 0.0)), 0.0])
+    elif t == "Shift":
+        mob.shift([float(p.get("dx", 1.0)), float(p.get("dy", 0.0)), 0.0])
+    elif t == "ScaleTo":
+        mob.scale(max(0.05, float(p.get("factor", 1.5))))
+    elif t == "RotateBy":
+        mob.rotate(float(p.get("angle", 90.0)) * DEGREES)
+    elif t == "SetColor":
+        mob.set_color(str(p.get("color", "#f43f5e")))
+    elif t == "SetOpacity":
+        mob.set_opacity(max(0.0, min(1.0, float(p.get("opacity", 0.3)))))
+    elif t == "ApplyMatrix":
+        mat = [
+            [float(p.get("a", 1.0)), float(p.get("b", 1.0))],
+            [float(p.get("c", 0.0)), float(p.get("d", 1.0))],
+        ]
+        mob.apply_matrix(mat)
+
+
+def _render_from_state(
+    state: dict[str, Any],
+    time_s: float,
+    pixel_width: int,
+    pixel_height: int,
+) -> tuple[bytes, int, int, dict[str, dict[str, Any]], list[str]]:
+    project: Project = state["project"]
+    base_mobs: dict[str, Any] = state["base_mobs"]
+    base_bboxes: dict[str, dict[str, Any]] = state["base_bboxes"]
+    z_map: dict[str, int] = state["z_map"]
+    sorted_clips: list[AnimationClip] = state["sorted_clips"]
+    warnings: list[str] = state["warnings"]
+
+    w = max(64, int(pixel_width))
+    h = max(64, int(pixel_height))
+    frame_h = project.settings.frame_height
+    bg = project.settings.background_color
+
+    visible_ids: set[str] = set(state["init_visible"])
+    cloned_mobs: dict[str, Any] = {}
+    mutated_ids: set[str] = set()
     extra_mobjects: list[Any] = []
     t = max(0.0, float(time_s))
 
-    sorted_clips = sorted(
-        [c for c in project.clips if c.object_id in mob_map],
-        key=lambda c: (c.start_time, c.end_time),
-    )
+    def get_mob(oid: str) -> Any:
+        m = cloned_mobs.get(oid)
+        if m is None:
+            m = base_mobs[oid].copy()
+            cloned_mobs[oid] = m
+        return m
 
     for clip in sorted_clips:
         if clip.start_time > t + 1e-6:
-            continue
-        mob = mob_map[clip.object_id]
-        target_id = str(clip.params.get("target_id", "")) if clip.anim_type in ("TransformTo", "ReplacementTransform") else ""
-        target_mob = mob_map.get(target_id) if target_id else None
-        anim = _build_animation(clip, mob, target_mob=target_mob)
-        anim_obj_id = id(anim.mobject)
-        base_obj_id = id(mob)
+            break  # sorted by start_time -> nothing later can apply
 
-        if clip.end_time <= t + 1e-6:
-            anim.begin()
-            anim.interpolate(1.0)
-            anim.finish()
-            if clip.anim_type == "ReplacementTransform" and target_id in mob_map:
-                visible_ids.discard(clip.object_id)
-                visible_ids.add(target_id)
-            elif anim.is_remover():
-                visible_ids.discard(clip.object_id)
-            elif anim.is_introducer():
-                visible_ids.add(clip.object_id)
-            # Keep transformed target mobject valid
-            if anim_obj_id == base_obj_id:
-                mob.set_z_index(z_map[clip.object_id])
+        oid = clip.object_id
+        ct = clip.anim_type
+        finished = clip.end_time <= t + 1e-6
+
+        if finished:
+            if ct in _INTRODUCERS:
+                visible_ids.add(oid)
+            elif ct in _REMOVERS:
+                visible_ids.discard(oid)
+            elif ct in _EMPHASIS:
+                continue
+            elif ct == "ReplacementTransform":
+                tid = str(clip.params.get("target_id", ""))
+                if tid in base_mobs:
+                    visible_ids.discard(oid)
+                    visible_ids.add(tid)
+                else:
+                    visible_ids.discard(oid)
+            elif ct in _IN_PLACE_TRANSFORMS:
+                mob = get_mob(oid)
+                _apply_completed_transform(clip, mob)
+                mob.set_z_index(z_map[oid])
+                mutated_ids.add(oid)
+            else:
+                # TransformTo fallback
+                mob = get_mob(oid)
+                tid = str(clip.params.get("target_id", ""))
+                target_mob = get_mob(tid) if tid in base_mobs else None
+                anim = _build_animation(clip, mob, target_mob=target_mob)
+                anim.begin()
+                anim.interpolate(1.0)
+                anim.finish()
+                mob.set_z_index(z_map[oid])
+                mutated_ids.add(oid)
         else:
-            raw_alpha = (t - clip.start_time) / max(clip.duration, 1e-6)
-            raw_alpha = max(0.0, min(1.0, raw_alpha))
+            mob = get_mob(oid)
+            tid = str(clip.params.get("target_id", "")) if ct in ("TransformTo", "ReplacementTransform") else ""
+            target_mob = get_mob(tid) if tid in base_mobs else None
+            anim = _build_animation(clip, mob, target_mob=target_mob)
+            anim_obj_id = id(anim.mobject)
+            base_obj_id = id(mob)
+            raw_alpha = max(0.0, min(1.0, (t - clip.start_time) / max(clip.duration, 1e-6)))
             anim.begin()
             anim.interpolate(raw_alpha)
-            if clip.anim_type in ("ReplacementTransform", "TransformTo"):
-                visible_ids.add(clip.object_id)
-            elif anim.is_introducer() or anim.is_remover():
-                visible_ids.add(clip.object_id)
+            mutated_ids.add(oid)
+            if ct in ("ReplacementTransform", "TransformTo") or anim.is_introducer() or anim.is_remover():
+                visible_ids.add(oid)
             if anim_obj_id != base_obj_id:
-                # Auxiliary animation mobject (e.g. Flash lines, Circumscribe rect)
-                anim.mobject.set_z_index(z_map[clip.object_id] + 100)
+                anim.mobject.set_z_index(z_map[oid] + 100)
                 extra_mobjects.append(anim.mobject)
-                # Ensure target object stays visible during emphasis
-                if clip.anim_type in ("Flash", "Circumscribe"):
-                    visible_ids.add(clip.object_id)
+                if ct in ("Flash", "Circumscribe"):
+                    visible_ids.add(oid)
 
-    render_list: list[Any] = [mob_map[oid] for oid in visible_ids if oid in mob_map]
+    render_list: list[Any] = [get_mob(oid) for oid in visible_ids if oid in base_mobs]
     render_list.extend(extra_mobjects)
     render_list.sort(key=lambda m: getattr(m, "z_index", 0))
 
-    camera = Camera(
-        pixel_width=w,
-        pixel_height=h,
-        frame_height=frame_h,
-        frame_width=frame_w,
-        background_color=bg,
-    )
-    camera.reset()
+    camera = _get_camera(w, h, frame_h, bg)
     if render_list:
         camera.capture_mobjects(render_list)
 
@@ -614,10 +710,28 @@ def render_frame(
     rgba_bytes = arr.tobytes()
 
     bboxes: dict[str, dict[str, Any]] = {}
-    for oid, mob in mob_map.items():
-        bboxes[oid] = _extract_bbox(mob, oid in visible_ids)
+    for oid in base_mobs:
+        is_vis = oid in visible_ids
+        if oid in mutated_ids:
+            bboxes[oid] = _extract_bbox(cloned_mobs[oid], is_vis)
+        else:
+            b = base_bboxes[oid]
+            if b["visible"] == is_vis:
+                bboxes[oid] = b
+            else:
+                bboxes[oid] = {**b, "visible": is_vis}
 
     return rgba_bytes, arr.shape[1], arr.shape[0], bboxes, warnings
+
+
+def render_frame(
+    project_dict: dict[str, Any],
+    time_s: float,
+    pixel_width: int,
+    pixel_height: int,
+) -> tuple[bytes, int, int, dict[str, dict[str, Any]], list[str]]:
+    state = _prepare_project_state(-1, project_dict)
+    return _render_from_state(state, time_s, pixel_width, pixel_height)
 
 
 def _send_response(header: dict[str, Any], payload: bytes = b"") -> None:
@@ -628,6 +742,7 @@ def _send_response(header: dict[str, Any], payload: bytes = b"") -> None:
 
 
 def main() -> None:
+    global _ACTIVE_STATE
     for raw_line in sys.stdin.buffer:
         line = raw_line.strip()
         if not line:
@@ -636,15 +751,32 @@ def main() -> None:
         try:
             req = json.loads(line.decode("utf-8"))
             req_id = int(req.get("request_id", -1))
-            if req.get("cmd") == "ping":
+            cmd = req.get("cmd")
+            if cmd == "ping":
                 _send_response({"request_id": req_id, "ok": True, "width": 0, "height": 0, "byte_len": 0, "bboxes": {}, "warnings": [], "error": None})
                 continue
-            rgba, w, h, bboxes, warnings = render_frame(
-                req["project"],
-                float(req.get("time", 0.0)),
-                int(req.get("pixel_width", 640)),
-                int(req.get("pixel_height", 360)),
-            )
+            if cmd == "set_project":
+                rev = int(req.get("rev", 0))
+                _ACTIVE_STATE = _prepare_project_state(rev, req["project"])
+                _send_response({"request_id": req_id, "ok": True, "rev": rev, "width": 0, "height": 0, "byte_len": 0, "bboxes": {}, "warnings": _ACTIVE_STATE["warnings"], "error": None})
+                continue
+            if cmd == "render":
+                if _ACTIVE_STATE is None:
+                    raise RuntimeError("No active project loaded in worker (send set_project first).")
+                rgba, w, h, bboxes, warnings = _render_from_state(
+                    _ACTIVE_STATE,
+                    float(req.get("time", 0.0)),
+                    int(req.get("pixel_width", 640)),
+                    int(req.get("pixel_height", 360)),
+                )
+            else:
+                # Backward-compatible one-shot request with embedded project dict
+                rgba, w, h, bboxes, warnings = render_frame(
+                    req["project"],
+                    float(req.get("time", 0.0)),
+                    int(req.get("pixel_width", 640)),
+                    int(req.get("pixel_height", 360)),
+                )
             _send_response(
                 {
                     "request_id": req_id,

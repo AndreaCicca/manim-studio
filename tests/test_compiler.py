@@ -231,6 +231,7 @@ class GridScene(Scene):
         assert win.code_editor.mode() == "visual"
         assert len(win.project.objects) >= 2
         assert len(win.project.clips) >= 4
+        win.right_tabs.setCurrentWidget(win.code_editor)
         assert "NumberPlane(" in win.code_editor.code()
 
         # 3D scene should return False gracefully without wiping current project

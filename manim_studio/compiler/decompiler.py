@@ -180,7 +180,7 @@ def _extract_style(mob: Mobject) -> tuple[str, str, float, float, float]:
     return stroke_col, fill_col, fill_op, stroke_w, opacity
 
 
-def _downsample_points_2d(pts: np.ndarray, cx: float, cy: float, max_pts: int = 240) -> list[list[float]]:
+def _downsample_points_2d(pts: np.ndarray, cx: float, cy: float, max_pts: int = 120) -> list[list[float]]:
     if pts is None or len(pts) == 0:
         return []
     n = len(pts)
@@ -200,7 +200,7 @@ def _extract_subpaths(mob: Mobject, cx: float, cy: float) -> tuple[list[list[lis
     def walk(m: Mobject) -> None:
         pts = getattr(m, "points", None)
         if pts is not None and len(pts) >= 2:
-            sp = _downsample_points_2d(np.asarray(pts), cx, cy, max_pts=240)
+            sp = _downsample_points_2d(np.asarray(pts), cx, cy, max_pts=120)
             if len(sp) >= 2:
                 sc, fc, fo, sw, op = _extract_style(m)
                 subpaths.append(sp)
@@ -470,6 +470,13 @@ def decompile_mobject(
     # 17. Universal lossless 2D VMobject fallback (ParametricFunction, FunctionGraph, TracedPath, etc.)
     subpaths, substyles = _extract_subpaths(mob, cx, cy)
     params: dict[str, Any] = {"subpaths": subpaths}
-    if substyles:
+    if substyles and any(
+        st["stroke_color"] != stroke_col
+        or abs(st["stroke_width"] - stroke_w) > 0.1
+        or abs(st["stroke_opacity"] - opacity) > 0.02
+        or st["fill_color"] != fill_col
+        or abs(st["fill_opacity"] - fill_op) > 0.02
+        for st in substyles
+    ):
         params["substyles"] = substyles
     return make("bezier_path", params)

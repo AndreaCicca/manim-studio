@@ -76,7 +76,9 @@ def _request_frame(proc, req_id: int, proj_dict: dict, t: float) -> tuple[dict, 
     return header, arr
 
 
-def test_manim_worker_renders_demo_and_all_examples() -> None:
+def test_manim_worker_stateful_protocol_and_all_examples() -> None:
+    import time
+
     proc = subprocess.Popen(
         [sys.executable, "-u", "-m", "manim_studio.engine.manim_worker"],
         stdin=subprocess.PIPE,
@@ -84,7 +86,9 @@ def test_manim_worker_renders_demo_and_all_examples() -> None:
         stderr=subprocess.PIPE,
     )
     try:
+        assert proc.stdin is not None and proc.stdout is not None
         req_id = 1
+        # One-shot backward-compatible demo checks
         demo = create_demo_project().to_dict()
         for t in (0.0, 1.8, 4.2, 6.1):
             header, arr = _request_frame(proc, req_id, demo, t)
@@ -98,19 +102,34 @@ def test_manim_worker_renders_demo_and_all_examples() -> None:
                 assert bboxes["obj_circle"]["visible"] is True
                 assert bboxes["obj_title"]["visible"] is True
 
-        # Render mid-timeline frames for every complex example project
+        # Stateful set_project + lightweight render protocol for every curated example
         example_files = sorted(EXAMPLES_DIR.glob("*.mstudio.json"))
-        assert len(example_files) >= 4
-        for ef in example_files:
+        assert len(example_files) == 4
+        for rev, ef in enumerate(example_files, start=1):
             proj = Project.load(ef)
-            mid_t = round(proj.settings.duration * 0.55, 2)
-            header, arr = _request_frame(proc, req_id, proj.to_dict(), mid_t)
+            sync_req = {"cmd": "set_project", "request_id": req_id, "rev": rev, "project": proj.to_dict()}
             req_id += 1
+            proc.stdin.write((json.dumps(sync_req) + "\n").encode("utf-8"))
+            proc.stdin.flush()
+            sync_hdr = json.loads(proc.stdout.readline().decode("utf-8"))
+            assert sync_hdr["ok"] is True, sync_hdr.get("error")
+
+            mid_t = round(proj.settings.duration * 0.55, 2)
+            t0 = time.perf_counter()
+            rreq = {"cmd": "render", "request_id": req_id, "rev": rev, "time": mid_t, "pixel_width": 640, "pixel_height": 360}
+            req_id += 1
+            proc.stdin.write((json.dumps(rreq) + "\n").encode("utf-8"))
+            proc.stdin.flush()
+            hdr = json.loads(proc.stdout.readline().decode("utf-8"))
+            assert hdr["ok"] is True, hdr.get("error")
+            rgba = _read_exact(proc.stdout, int(hdr["byte_len"]))
+            elapsed_ms = (time.perf_counter() - t0) * 1000.0
+            arr = np.frombuffer(rgba, dtype=np.uint8).reshape((360, 640, 4))
             unique_colors = np.unique(arr.reshape(-1, 4), axis=0)
             assert len(unique_colors) > 25, f"{ef.name} frame at t={mid_t} appears blank"
-            assert any(b["visible"] for b in header["bboxes"].values())
+            assert any(b["visible"] for b in hdr["bboxes"].values())
+            assert elapsed_ms < 450.0, f"{ef.name} warm render too slow: {elapsed_ms:.1f}ms"
 
-        assert proc.stdin is not None
         proc.stdin.close()
         proc.wait(timeout=10)
     finally:
@@ -148,7 +167,7 @@ def test_mainwindow_loads_showcase_py_script(qapp, tmp_path: Path) -> None:
 
 
 def test_mainwindow_loads_example_and_undo_redo(qapp) -> None:
-    ex_path = EXAMPLES_DIR / "fourier_harmonic_synthesis.mstudio.json"
+    ex_path = EXAMPLES_DIR / "linear_transformation_grid.mstudio.json"
     win = MainWindow(start_worker=False, project_path=ex_path)
     try:
         initial_objs = len(win.project.objects)
@@ -156,6 +175,8 @@ def test_mainwindow_loads_example_and_undo_redo(qapp) -> None:
         assert initial_objs >= 10
         assert initial_clips >= 20
         assert win.project_path == ex_path
+        # Code IDE sync is lazy: switch tab to trigger code generation
+        win.right_tabs.setCurrentWidget(win.code_editor)
         assert "class MainScene(Scene):" in win.code_editor.code()
 
         # Add object + auto clip

@@ -696,6 +696,12 @@ class TimelineWidget(QWidget):
         self.tracks.clip_duplicate_requested.connect(self.clip_duplicate_requested.emit)
         self.tracks.add_clip_at_time.connect(self.add_clip_requested.emit)
 
+    def set_playhead(self, current_time: float) -> None:
+        """Lightweight playhead update for smooth scrubbing/playback without full layout refresh."""
+        self._current_time = current_time
+        self.tracks._current_time = current_time
+        self.tracks.update()
+
     def refresh(
         self,
         project: Project,

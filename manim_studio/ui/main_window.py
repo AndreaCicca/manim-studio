@@ -140,6 +140,8 @@ class MainWindow(QMainWindow):
         self._custom_frames: list[str] = []
         self._custom_fps: float = 15.0
         self._last_warnings: set[str] = set()
+        self._project_rev: int = 1
+        self._code_dirty: bool = True
 
         # Render engine
         self.render_client: ManimRenderClient | None = None
@@ -383,11 +385,26 @@ class MainWindow(QMainWindow):
         self.code_editor.run_custom_code.connect(self.run_custom_code)
         self.code_editor.compile_to_editor.connect(lambda code: self.compile_code_to_editor(code))
         self.code_editor.reset_from_visual.connect(self.code_editor.load_visual_into_custom)
+        self.right_tabs.currentChanged.connect(lambda _idx: self._sync_code_if_needed())
 
         # Console
         self.console.cancel_requested.connect(self.exporter.cancel)
 
     # ---- Notifications & Refresh ----
+    def _bump_project_rev(self) -> None:
+        self._project_rev += 1
+        self._code_dirty = True
+
+    def _sync_code_if_needed(self) -> None:
+        if not self._code_dirty:
+            return
+        if self.code_editor.mode() != "visual":
+            return
+        if self.right_tabs.currentWidget() is not self.code_editor:
+            return
+        self._code_dirty = False
+        self.code_editor.set_visual_code(generate_manim_code(self.project))
+
     def _on_project_mutated(self, reason: str) -> None:
         if reason.startswith("object_added:"):
             oid = reason.split(":", 1)[1]
@@ -399,6 +416,7 @@ class MainWindow(QMainWindow):
             if clip is not None:
                 self.selected_clip_id = cid
                 self.selected_obj_id = clip.object_id
+        self._bump_project_rev()
         self._refresh_all(rerender=True)
 
     def _refresh_all(self, rerender: bool = False, focus_tab: str | None = None) -> None:
@@ -414,8 +432,8 @@ class MainWindow(QMainWindow):
         self.timeline.refresh(self.project, self.current_time, self.selected_obj_id, self.selected_clip_id)
         self.inspector.refresh(self.project, self.selected_obj_id, self.selected_clip_id, focus_tab=focus_tab)
 
-        generated = generate_manim_code(self.project)
-        self.code_editor.set_visual_code(generated)
+        self._code_dirty = True
+        self._sync_code_if_needed()
 
         if rerender:
             self._request_current_frame()
@@ -429,7 +447,8 @@ class MainWindow(QMainWindow):
         self.project.settings.preview_height = self._preview_height
         pw = self.project.settings.preview_width
         ph = self.project.settings.preview_height
-        self.render_client.request_frame(self.project, self.current_time, pw, ph)
+        self.render_client.sync_project(self._project_rev, self.project)
+        self.render_client.request_frame(self._project_rev, self.current_time, pw, ph)
 
     def _on_frame_ready(self, _req_id: int, _t: float, img: QImage, bboxes: dict, warnings: list) -> None:
         if not self._custom_mode:
@@ -586,6 +605,7 @@ class MainWindow(QMainWindow):
         for k, v in partial.items():
             if hasattr(obj, k):
                 setattr(obj, k, v)
+        self._bump_project_rev()
         if not self._drag_render_timer.isActive():
             self._drag_render_timer.start()
 
@@ -684,7 +704,7 @@ class MainWindow(QMainWindow):
         dur = self._effective_duration()
         self.current_time = max(0.0, min(dur, float(time_s)))
         self.canvas.set_time_info(self.current_time, dur, self._effective_fps())
-        self.timeline.refresh(self.project, self.current_time, self.selected_obj_id, self.selected_clip_id)
+        self.timeline.set_playhead(self.current_time)
         self._request_current_frame()
 
     def step_frame(self, delta: int) -> None:
@@ -718,6 +738,16 @@ class MainWindow(QMainWindow):
                 nxt = 0.0
             else:
                 self.toggle_play()
+                return
+        # Non-blocking throttle: if worker is still rendering an uncached frame, skip this tick
+        # so the Qt event loop stays completely responsive while LRU cache warms up.
+        if not self._custom_mode and self.render_client is not None:
+            self.project.settings.preview_height = self._preview_height
+            pw = self.project.settings.preview_width
+            ph = self.project.settings.preview_height
+            if self.render_client.is_busy() and not self.render_client.has_cached_frame(
+                self._project_rev, nxt, pw, ph
+            ):
                 return
         self.seek(nxt)
 
@@ -840,6 +870,7 @@ class MainWindow(QMainWindow):
         self.code_editor.set_mode("visual", emit=True)
         if self.render_client:
             self.render_client.clear_cache()
+        self._bump_project_rev()
         self._refresh_all(rerender=True)
         self.statusBar().showMessage(f"Loaded template: {entry[0]}", 4000)
 
@@ -910,6 +941,7 @@ class MainWindow(QMainWindow):
             self.render_client.clear_cache()
 
         self.code_editor.set_mode("visual", emit=True)
+        self._bump_project_rev()
         self._refresh_all(rerender=True)
         self.timeline.fit_timeline()
 
@@ -969,6 +1001,7 @@ class MainWindow(QMainWindow):
             self.selected_clip_id = None
             if self.render_client:
                 self.render_client.clear_cache()
+            self._bump_project_rev()
             if self.project.mode == "custom" and self.project.custom_code:
                 self.right_tabs.setCurrentWidget(self.code_editor)
                 self.code_editor.set_custom_code(self.project.custom_code, emit=True)
