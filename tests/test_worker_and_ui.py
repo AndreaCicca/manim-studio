@@ -6,13 +6,17 @@ import json
 import os
 import subprocess
 import sys
+from pathlib import Path
 
 import numpy as np
 import pytest
 from PySide6.QtWidgets import QApplication
 
+from manim_studio.models.project import Project
 from manim_studio.models.templates import create_demo_project
 from manim_studio.ui.main_window import MainWindow
+
+EXAMPLES_DIR = Path(__file__).resolve().parents[1] / "examples"
 
 
 @pytest.fixture(scope="module")
@@ -34,8 +38,32 @@ def _read_exact(stream, n: int) -> bytes:
     return b"".join(chunks)
 
 
-def test_manim_worker_renders_frames_and_bboxes() -> None:
-    proj = create_demo_project().to_dict()
+def _request_frame(proc, req_id: int, proj_dict: dict, t: float) -> tuple[dict, np.ndarray]:
+    assert proc.stdin is not None and proc.stdout is not None
+    req = {
+        "request_id": req_id,
+        "project": proj_dict,
+        "time": t,
+        "pixel_width": 320,
+        "pixel_height": 180,
+    }
+    proc.stdin.write((json.dumps(req) + "\n").encode("utf-8"))
+    proc.stdin.flush()
+
+    header_line = proc.stdout.readline().decode("utf-8")
+    header = json.loads(header_line)
+    assert header["request_id"] == req_id
+    assert header["ok"] is True, header.get("error")
+    w, h, byte_len = header["width"], header["height"], header["byte_len"]
+    assert w == 320 and h == 180
+    assert byte_len == w * h * 4
+
+    rgba = _read_exact(proc.stdout, byte_len)
+    arr = np.frombuffer(rgba, dtype=np.uint8).reshape((h, w, 4))
+    return header, arr
+
+
+def test_manim_worker_renders_demo_and_all_examples() -> None:
     proc = subprocess.Popen(
         [sys.executable, "-u", "-m", "manim_studio.engine.manim_worker"],
         stdin=subprocess.PIPE,
@@ -43,41 +71,33 @@ def test_manim_worker_renders_frames_and_bboxes() -> None:
         stderr=subprocess.PIPE,
     )
     try:
-        assert proc.stdin is not None and proc.stdout is not None
-        for req_id, t in enumerate((0.0, 1.8, 4.2, 6.1), start=1):
-            req = {
-                "request_id": req_id,
-                "project": proj,
-                "time": t,
-                "pixel_width": 320,
-                "pixel_height": 180,
-            }
-            proc.stdin.write((json.dumps(req) + "\n").encode("utf-8"))
-            proc.stdin.flush()
-
-            header_line = proc.stdout.readline().decode("utf-8")
-            header = json.loads(header_line)
-            assert header["request_id"] == req_id
-            assert header["ok"] is True, header.get("error")
-            w, h, byte_len = header["width"], header["height"], header["byte_len"]
-            assert w == 320 and h == 180
-            assert byte_len == w * h * 4
-
-            rgba = _read_exact(proc.stdout, byte_len)
-            arr = np.frombuffer(rgba, dtype=np.uint8).reshape((h, w, 4))
-
+        req_id = 1
+        demo = create_demo_project().to_dict()
+        for t in (0.0, 1.8, 4.2, 6.1):
+            header, arr = _request_frame(proc, req_id, demo, t)
+            req_id += 1
             if t > 1.0:
-                # Non-blank frame: verify multiple distinct RGB values rendered
                 unique_colors = np.unique(arr.reshape(-1, 4), axis=0)
-                assert len(unique_colors) > 20, f"Frame at t={t} appears blank"
-
+                assert len(unique_colors) > 20, f"Demo frame at t={t} appears blank"
             bboxes = header["bboxes"]
-            assert "obj_title" in bboxes
-            assert "obj_circle" in bboxes
+            assert "obj_title" in bboxes and "obj_circle" in bboxes
             if t == 4.2:
                 assert bboxes["obj_circle"]["visible"] is True
                 assert bboxes["obj_title"]["visible"] is True
 
+        # Render mid-timeline frames for every complex example project
+        example_files = sorted(EXAMPLES_DIR.glob("*.mstudio.json"))
+        assert len(example_files) >= 4
+        for ef in example_files:
+            proj = Project.load(ef)
+            mid_t = round(proj.settings.duration * 0.55, 2)
+            header, arr = _request_frame(proc, req_id, proj.to_dict(), mid_t)
+            req_id += 1
+            unique_colors = np.unique(arr.reshape(-1, 4), axis=0)
+            assert len(unique_colors) > 25, f"{ef.name} frame at t={mid_t} appears blank"
+            assert any(b["visible"] for b in header["bboxes"].values())
+
+        assert proc.stdin is not None
         proc.stdin.close()
         proc.wait(timeout=10)
     finally:
@@ -86,12 +106,27 @@ def test_manim_worker_renders_frames_and_bboxes() -> None:
             proc.wait(timeout=5)
 
 
-def test_mainwindow_headless_ui_and_undo_redo(qapp) -> None:
+def test_mainwindow_starts_empty_by_default(qapp) -> None:
     win = MainWindow(start_worker=False)
+    try:
+        assert len(win.project.objects) == 0
+        assert len(win.project.clips) == 0
+        assert win.current_time == 0.0
+        assert win.selected_obj_id is None
+        assert win.project_path is None
+    finally:
+        win.close()
+
+
+def test_mainwindow_loads_example_and_undo_redo(qapp) -> None:
+    ex_path = EXAMPLES_DIR / "fourier_harmonic_synthesis.mstudio.json"
+    win = MainWindow(start_worker=False, project_path=ex_path)
     try:
         initial_objs = len(win.project.objects)
         initial_clips = len(win.project.clips)
-        assert initial_objs >= 5
+        assert initial_objs >= 10
+        assert initial_clips >= 20
+        assert win.project_path == ex_path
         assert "class MainScene(Scene):" in win.code_editor.code()
 
         # Add object + auto clip

@@ -10,16 +10,27 @@ IDE e video editor in stile NLE per creare animazioni con **Manim Community**, c
 
 ## Avvio rapido
 
+All'avvio `./run.sh` apre una **scena vuota** pronta per iniziare.
+
 ```bash
 cd /Users/andrea/git-stuff/github/manim-studio
 ./run.sh
 ```
 
-Oppure:
+Puoi anche aprire direttamente un progetto `.mstudio.json` da terminale:
 
 ```bash
-.venv/bin/manim-studio
+./run.sh examples/fourier_harmonic_synthesis.mstudio.json
 ```
+
+Oppure tramite `File → Open Example Project…` / `File → New from Template`.
+
+## Progetti di esempio (`examples/`)
+
+- **`fourier_harmonic_synthesis.mstudio.json`** (14s): sintesi di un'onda quadra tramite armoniche dispari di Fourier, legenda e focus sul fenomeno di Gibbs.
+- **`solar_orbital_mechanics.mstudio.json`** (14s): orbita di trasferimento di Hohmann Terra → Marte con vettori velocità/gravità, accensione e cattura orbitale.
+- **`neural_network_forward_pass.mstudio.json`** (15s): forward pass in una rete neurale `3 → 4 → 2` con impulsi di segnale e card di predizione.
+- **`sorting_algorithm_visualizer.mstudio.json`** (14s): visualizzazione di Bubble Sort su `[4, 2, 5, 1, 3]` con finestra di confronto e scambi simultanei.
 
 ## Funzionalità principali
 

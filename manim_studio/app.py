@@ -21,7 +21,8 @@ def main() -> int:
     app.setStyle("Fusion")
     app.setStyleSheet(DARK_STYLESHEET)
 
-    window = MainWindow()
+    project_arg = next((a for a in sys.argv[1:] if not a.startswith("-")), None)
+    window = MainWindow(project_path=project_arg)
     window.show()
     return app.exec()
 

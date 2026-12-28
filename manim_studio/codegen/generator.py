@@ -353,15 +353,26 @@ def generate_manim_code(project: Project) -> str:
                 else:
                     lines.append("        self.play(")
                     lines.append("            AnimationGroup(")
+                    # Group clips by object_id so multiple clips on the same mobject
+                    # inside one overlapping cluster are chained via Succession.
+                    by_obj: dict[str, list[AnimationClip]] = {}
                     for c in cluster:
-                        offset = max(0.0, c.start_time - c_start)
-                        anim_e = _clip_anim_expr(c, var_map[c.object_id])
-                        if offset > 0.02:
-                            lines.append(
-                                f"                Succession(Wait({_fmt_float(offset)}), {anim_e}),"
-                            )
+                        by_obj.setdefault(c.object_id, []).append(c)
+
+                    for oid, obj_clips in by_obj.items():
+                        obj_clips.sort(key=lambda x: (x.start_time, x.end_time))
+                        steps: list[str] = []
+                        t_cur = c_start
+                        for c in obj_clips:
+                            gap_local = c.start_time - t_cur
+                            if gap_local > 0.02:
+                                steps.append(f"Wait({_fmt_float(gap_local)})")
+                            steps.append(_clip_anim_expr(c, var_map[oid]))
+                            t_cur = max(t_cur, c.end_time)
+                        if len(steps) == 1:
+                            lines.append(f"                {steps[0]},")
                         else:
-                            lines.append(f"                {anim_e},")
+                            lines.append(f"                Succession({', '.join(steps)}),")
                     lines.append("                lag_ratio=0.0,")
                     lines.append("            )")
                     lines.append("        )")

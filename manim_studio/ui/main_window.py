@@ -45,7 +45,7 @@ from manim_studio.models.project import (
     SceneObject,
     new_id,
 )
-from manim_studio.models.templates import TEMPLATES, create_demo_project
+from manim_studio.models.templates import TEMPLATES, create_empty_project
 from manim_studio.ui.canvas_widget import CanvasWidget
 from manim_studio.ui.code_editor_widget import CodeEditorWidget
 from manim_studio.ui.console_widget import ConsoleWidget
@@ -111,15 +111,21 @@ class _ExportDialog(QDialog):
 
 
 class MainWindow(QMainWindow):
-    def __init__(self, start_worker: bool = True) -> None:
+    def __init__(self, start_worker: bool = True, project_path: str | Path | None = None) -> None:
         super().__init__()
         self.setWindowTitle("ManimStudio — Manim Video-Editor IDE")
         self.resize(1480, 900)
 
-        self.project: Project = create_demo_project()
+        self.project: Project = create_empty_project()
         self.project_path: Path | None = None
+        if project_path is not None:
+            p = Path(project_path)
+            if p.exists():
+                self.project = Project.load(p)
+                self.project_path = p
+
         self.undo_stack = QUndoStack(self)
-        self.current_time: float = 2.8
+        self.current_time: float = 0.0
         self.selected_obj_id: str | None = self.project.objects[0].id if self.project.objects else None
         self.selected_clip_id: str | None = None
         self._playing: bool = False
@@ -205,10 +211,19 @@ class MainWindow(QMainWindow):
 
         # File Menu
         m_file = mb.addMenu("&File")
+        act_new_empty = QAction("New Empty Project", self)
+        act_new_empty.setShortcut(QKeySequence.StandardKey.New)
+        act_new_empty.triggered.connect(lambda: self.load_template("empty"))
+        m_file.addAction(act_new_empty)
+
         m_new = m_file.addMenu("New from Template")
         for key, (label, _fn) in TEMPLATES.items():
             act = m_new.addAction(label)
             act.triggered.connect(lambda _c=False, k=key: self.load_template(k))
+
+        act_open_example = QAction("Open Example Project…", self)
+        act_open_example.triggered.connect(self.open_example_project)
+        m_file.addAction(act_open_example)
 
         act_open = QAction("Open Project…", self)
         act_open.setShortcut(QKeySequence.StandardKey.Open)
@@ -797,9 +812,17 @@ class MainWindow(QMainWindow):
         self._refresh_all(rerender=True)
         self.statusBar().showMessage(f"Loaded template: {entry[0]}", 4000)
 
+    def open_example_project(self) -> None:
+        examples_dir = Path(__file__).resolve().parents[2] / "examples"
+        start_dir = str(examples_dir) if examples_dir.exists() else ""
+        self._open_project_dialog(start_dir)
+
     def open_project(self) -> None:
+        self._open_project_dialog("")
+
+    def _open_project_dialog(self, start_dir: str) -> None:
         path, _ = QFileDialog.getOpenFileName(
-            self, "Open ManimStudio Project", "", "ManimStudio Project (*.mstudio.json *.json)"
+            self, "Open ManimStudio Project", start_dir, "ManimStudio Project (*.mstudio.json *.json)"
         )
         if not path:
             return

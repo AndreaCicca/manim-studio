@@ -1,0 +1,1047 @@
+{
+  "version": 1,
+  "settings": {
+    "name": "Neural Network Forward Pass",
+    "width": 1920,
+    "height": 1080,
+    "fps": 30,
+    "duration": 15.0,
+    "background_color": "#0f111a",
+    "preview_height": 360,
+    "quality_preset": "720p30 (Medium)"
+  },
+  "objects": [
+    {
+      "id": "nn_s1",
+      "name": "Syn i1\u2192h1",
+      "kind": "line",
+      "x": -2.075,
+      "y": 1.5,
+      "z_index": 1,
+      "scale": 1.0,
+      "rotation": 0.0,
+      "color": "#334155",
+      "fill_color": "#cbd5e1",
+      "fill_opacity": 0.0,
+      "stroke_width": 2.6,
+      "opacity": 1.0,
+      "initially_visible": false,
+      "visible": true,
+      "locked": false,
+      "track_color": "#64748b",
+      "params": {
+        "start_x": -3.38,
+        "start_y": 1.35,
+        "end_x": -0.77,
+        "end_y": 1.65
+      }
+    },
+    {
+      "id": "nn_s2",
+      "name": "Syn i1\u2192h2",
+      "kind": "line",
+      "x": -2.075,
+      "y": 0.9500000000000001,
+      "z_index": 1,
+      "scale": 1.0,
+      "rotation": 0.0,
+      "color": "#334155",
+      "fill_color": "#cbd5e1",
+      "fill_opacity": 0.0,
+      "stroke_width": 2.6,
+      "opacity": 1.0,
+      "initially_visible": false,
+      "visible": true,
+      "locked": false,
+      "track_color": "#64748b",
+      "params": {
+        "start_x": -3.38,
+        "start_y": 1.35,
+        "end_x": -0.77,
+        "end_y": 0.55
+      }
+    },
+    {
+      "id": "nn_s3",
+      "name": "Syn i2\u2192h2",
+      "kind": "line",
+      "x": -2.075,
+      "y": 0.275,
+      "z_index": 1,
+      "scale": 1.0,
+      "rotation": 0.0,
+      "color": "#334155",
+      "fill_color": "#cbd5e1",
+      "fill_opacity": 0.0,
+      "stroke_width": 2.6,
+      "opacity": 1.0,
+      "initially_visible": false,
+      "visible": true,
+      "locked": false,
+      "track_color": "#64748b",
+      "params": {
+        "start_x": -3.38,
+        "start_y": 0.0,
+        "end_x": -0.77,
+        "end_y": 0.55
+      }
+    },
+    {
+      "id": "nn_s4",
+      "name": "Syn i2\u2192h3",
+      "kind": "line",
+      "x": -2.075,
+      "y": -0.275,
+      "z_index": 1,
+      "scale": 1.0,
+      "rotation": 0.0,
+      "color": "#334155",
+      "fill_color": "#cbd5e1",
+      "fill_opacity": 0.0,
+      "stroke_width": 2.6,
+      "opacity": 1.0,
+      "initially_visible": false,
+      "visible": true,
+      "locked": false,
+      "track_color": "#64748b",
+      "params": {
+        "start_x": -3.38,
+        "start_y": 0.0,
+        "end_x": -0.77,
+        "end_y": -0.55
+      }
+    },
+    {
+      "id": "nn_s5",
+      "name": "Syn i3\u2192h4",
+      "kind": "line",
+      "x": -2.075,
+      "y": -1.5,
+      "z_index": 1,
+      "scale": 1.0,
+      "rotation": 0.0,
+      "color": "#334155",
+      "fill_color": "#cbd5e1",
+      "fill_opacity": 0.0,
+      "stroke_width": 2.6,
+      "opacity": 1.0,
+      "initially_visible": false,
+      "visible": true,
+      "locked": false,
+      "track_color": "#64748b",
+      "params": {
+        "start_x": -3.38,
+        "start_y": -1.35,
+        "end_x": -0.77,
+        "end_y": -1.65
+      }
+    },
+    {
+      "id": "nn_s6",
+      "name": "Syn h1\u2192o1",
+      "kind": "line",
+      "x": 1.2999999999999998,
+      "y": 1.25,
+      "z_index": 1,
+      "scale": 1.0,
+      "rotation": 0.0,
+      "color": "#334155",
+      "fill_color": "#cbd5e1",
+      "fill_opacity": 0.0,
+      "stroke_width": 2.6,
+      "opacity": 1.0,
+      "initially_visible": false,
+      "visible": true,
+      "locked": false,
+      "track_color": "#64748b",
+      "params": {
+        "start_x": 0.07,
+        "start_y": 1.65,
+        "end_x": 2.53,
+        "end_y": 0.85
+      }
+    },
+    {
+      "id": "nn_s7",
+      "name": "Syn h2\u2192o1",
+      "kind": "line",
+      "x": 1.2999999999999998,
+      "y": 0.7,
+      "z_index": 1,
+      "scale": 1.0,
+      "rotation": 0.0,
+      "color": "#334155",
+      "fill_color": "#cbd5e1",
+      "fill_opacity": 0.0,
+      "stroke_width": 2.6,
+      "opacity": 1.0,
+      "initially_visible": false,
+      "visible": true,
+      "locked": false,
+      "track_color": "#64748b",
+      "params": {
+        "start_x": 0.07,
+        "start_y": 0.55,
+        "end_x": 2.53,
+        "end_y": 0.85
+      }
+    },
+    {
+      "id": "nn_s8",
+      "name": "Syn h3\u2192o2",
+      "kind": "line",
+      "x": 1.2999999999999998,
+      "y": -0.7,
+      "z_index": 1,
+      "scale": 1.0,
+      "rotation": 0.0,
+      "color": "#334155",
+      "fill_color": "#cbd5e1",
+      "fill_opacity": 0.0,
+      "stroke_width": 2.6,
+      "opacity": 1.0,
+      "initially_visible": false,
+      "visible": true,
+      "locked": false,
+      "track_color": "#64748b",
+      "params": {
+        "start_x": 0.07,
+        "start_y": -0.55,
+        "end_x": 2.53,
+        "end_y": -0.85
+      }
+    },
+    {
+      "id": "nn_i1",
+      "name": "Input x1",
+      "kind": "circle",
+      "x": -3.8,
+      "y": 1.35,
+      "z_index": 5,
+      "scale": 0.45,
+      "rotation": 0.0,
+      "color": "#38bdf8",
+      "fill_color": "#0284c7",
+      "fill_opacity": 0.35,
+      "stroke_width": 4.0,
+      "opacity": 1.0,
+      "initially_visible": false,
+      "visible": true,
+      "locked": false,
+      "track_color": "#38bdf8",
+      "params": {
+        "radius": 0.9
+      }
+    },
+    {
+      "id": "nn_i2",
+      "name": "Input x2",
+      "kind": "circle",
+      "x": -3.8,
+      "y": 0.0,
+      "z_index": 5,
+      "scale": 0.45,
+      "rotation": 0.0,
+      "color": "#38bdf8",
+      "fill_color": "#0284c7",
+      "fill_opacity": 0.35,
+      "stroke_width": 4.0,
+      "opacity": 1.0,
+      "initially_visible": false,
+      "visible": true,
+      "locked": false,
+      "track_color": "#38bdf8",
+      "params": {
+        "radius": 0.9
+      }
+    },
+    {
+      "id": "nn_i3",
+      "name": "Input x3",
+      "kind": "circle",
+      "x": -3.8,
+      "y": -1.35,
+      "z_index": 5,
+      "scale": 0.45,
+      "rotation": 0.0,
+      "color": "#38bdf8",
+      "fill_color": "#0284c7",
+      "fill_opacity": 0.35,
+      "stroke_width": 4.0,
+      "opacity": 1.0,
+      "initially_visible": false,
+      "visible": true,
+      "locked": false,
+      "track_color": "#38bdf8",
+      "params": {
+        "radius": 0.9
+      }
+    },
+    {
+      "id": "nn_h1",
+      "name": "Hidden h1",
+      "kind": "circle",
+      "x": -0.35,
+      "y": 1.65,
+      "z_index": 5,
+      "scale": 0.45,
+      "rotation": 0.0,
+      "color": "#818cf8",
+      "fill_color": "#4338ca",
+      "fill_opacity": 0.35,
+      "stroke_width": 4.0,
+      "opacity": 1.0,
+      "initially_visible": false,
+      "visible": true,
+      "locked": false,
+      "track_color": "#818cf8",
+      "params": {
+        "radius": 0.9
+      }
+    },
+    {
+      "id": "nn_h2",
+      "name": "Hidden h2",
+      "kind": "circle",
+      "x": -0.35,
+      "y": 0.55,
+      "z_index": 5,
+      "scale": 0.45,
+      "rotation": 0.0,
+      "color": "#818cf8",
+      "fill_color": "#4338ca",
+      "fill_opacity": 0.35,
+      "stroke_width": 4.0,
+      "opacity": 1.0,
+      "initially_visible": false,
+      "visible": true,
+      "locked": false,
+      "track_color": "#818cf8",
+      "params": {
+        "radius": 0.9
+      }
+    },
+    {
+      "id": "nn_h3",
+      "name": "Hidden h3",
+      "kind": "circle",
+      "x": -0.35,
+      "y": -0.55,
+      "z_index": 5,
+      "scale": 0.45,
+      "rotation": 0.0,
+      "color": "#818cf8",
+      "fill_color": "#4338ca",
+      "fill_opacity": 0.35,
+      "stroke_width": 4.0,
+      "opacity": 1.0,
+      "initially_visible": false,
+      "visible": true,
+      "locked": false,
+      "track_color": "#818cf8",
+      "params": {
+        "radius": 0.9
+      }
+    },
+    {
+      "id": "nn_h4",
+      "name": "Hidden h4",
+      "kind": "circle",
+      "x": -0.35,
+      "y": -1.65,
+      "z_index": 5,
+      "scale": 0.45,
+      "rotation": 0.0,
+      "color": "#818cf8",
+      "fill_color": "#4338ca",
+      "fill_opacity": 0.35,
+      "stroke_width": 4.0,
+      "opacity": 1.0,
+      "initially_visible": false,
+      "visible": true,
+      "locked": false,
+      "track_color": "#818cf8",
+      "params": {
+        "radius": 0.9
+      }
+    },
+    {
+      "id": "nn_o1",
+      "name": "Output Cat",
+      "kind": "circle",
+      "x": 2.95,
+      "y": 0.85,
+      "z_index": 5,
+      "scale": 0.45,
+      "rotation": 0.0,
+      "color": "#94a3b8",
+      "fill_color": "#334155",
+      "fill_opacity": 0.35,
+      "stroke_width": 4.0,
+      "opacity": 1.0,
+      "initially_visible": false,
+      "visible": true,
+      "locked": false,
+      "track_color": "#94a3b8",
+      "params": {
+        "radius": 0.9
+      }
+    },
+    {
+      "id": "nn_o2",
+      "name": "Output Dog",
+      "kind": "circle",
+      "x": 2.95,
+      "y": -0.85,
+      "z_index": 5,
+      "scale": 0.45,
+      "rotation": 0.0,
+      "color": "#94a3b8",
+      "fill_color": "#334155",
+      "fill_opacity": 0.35,
+      "stroke_width": 4.0,
+      "opacity": 1.0,
+      "initially_visible": false,
+      "visible": true,
+      "locked": false,
+      "track_color": "#94a3b8",
+      "params": {
+        "radius": 0.9
+      }
+    },
+    {
+      "id": "nn_card",
+      "name": "Prediction Card",
+      "kind": "rounded_rectangle",
+      "x": 5.15,
+      "y": 0.85,
+      "z_index": 6,
+      "scale": 1.0,
+      "rotation": 0.0,
+      "color": "#34d399",
+      "fill_color": "#064e3b",
+      "fill_opacity": 0.65,
+      "stroke_width": 2.8,
+      "opacity": 1.0,
+      "initially_visible": false,
+      "visible": true,
+      "locked": false,
+      "track_color": "#34d399",
+      "params": {
+        "width": 2.65,
+        "height": 1.05,
+        "corner_radius": 0.16
+      }
+    },
+    {
+      "id": "nn_p1",
+      "name": "Pulse A",
+      "kind": "dot",
+      "x": -3.8,
+      "y": 1.35,
+      "z_index": 9,
+      "scale": 1.0,
+      "rotation": 0.0,
+      "color": "#fde047",
+      "fill_color": "#f59e0b",
+      "fill_opacity": 1.0,
+      "stroke_width": 4.0,
+      "opacity": 1.0,
+      "initially_visible": false,
+      "visible": true,
+      "locked": false,
+      "track_color": "#fde047",
+      "params": {
+        "radius": 0.13
+      }
+    },
+    {
+      "id": "nn_p2",
+      "name": "Pulse B",
+      "kind": "dot",
+      "x": -3.8,
+      "y": 0.0,
+      "z_index": 9,
+      "scale": 1.0,
+      "rotation": 0.0,
+      "color": "#38bdf8",
+      "fill_color": "#f59e0b",
+      "fill_opacity": 1.0,
+      "stroke_width": 4.0,
+      "opacity": 1.0,
+      "initially_visible": false,
+      "visible": true,
+      "locked": false,
+      "track_color": "#38bdf8",
+      "params": {
+        "radius": 0.13
+      }
+    },
+    {
+      "id": "nn_p3",
+      "name": "Pulse C",
+      "kind": "dot",
+      "x": -3.8,
+      "y": -1.35,
+      "z_index": 9,
+      "scale": 1.0,
+      "rotation": 0.0,
+      "color": "#f472b6",
+      "fill_color": "#f59e0b",
+      "fill_opacity": 1.0,
+      "stroke_width": 4.0,
+      "opacity": 1.0,
+      "initially_visible": false,
+      "visible": true,
+      "locked": false,
+      "track_color": "#f472b6",
+      "params": {
+        "radius": 0.13
+      }
+    },
+    {
+      "id": "nn_hin",
+      "name": "Header Input",
+      "kind": "text",
+      "x": -3.8,
+      "y": 2.35,
+      "z_index": 10,
+      "scale": 1.0,
+      "rotation": 0.0,
+      "color": "#38bdf8",
+      "fill_color": "#f8fafc",
+      "fill_opacity": 1.0,
+      "stroke_width": 4.0,
+      "opacity": 1.0,
+      "initially_visible": false,
+      "visible": true,
+      "locked": false,
+      "track_color": "#38bdf8",
+      "params": {
+        "text": "INPUT (3)",
+        "font_size": 20,
+        "font": ""
+      }
+    },
+    {
+      "id": "nn_hhid",
+      "name": "Header Hidden",
+      "kind": "text",
+      "x": -0.35,
+      "y": 2.35,
+      "z_index": 10,
+      "scale": 1.0,
+      "rotation": 0.0,
+      "color": "#a78bfa",
+      "fill_color": "#f8fafc",
+      "fill_opacity": 1.0,
+      "stroke_width": 4.0,
+      "opacity": 1.0,
+      "initially_visible": false,
+      "visible": true,
+      "locked": false,
+      "track_color": "#a78bfa",
+      "params": {
+        "text": "HIDDEN (4)",
+        "font_size": 20,
+        "font": ""
+      }
+    },
+    {
+      "id": "nn_hout",
+      "name": "Header Output",
+      "kind": "text",
+      "x": 2.95,
+      "y": 2.35,
+      "z_index": 10,
+      "scale": 1.0,
+      "rotation": 0.0,
+      "color": "#34d399",
+      "fill_color": "#f8fafc",
+      "fill_opacity": 1.0,
+      "stroke_width": 4.0,
+      "opacity": 1.0,
+      "initially_visible": false,
+      "visible": true,
+      "locked": false,
+      "track_color": "#34d399",
+      "params": {
+        "text": "OUTPUT (2)",
+        "font_size": 20,
+        "font": ""
+      }
+    },
+    {
+      "id": "nn_ptxt",
+      "name": "Prediction Label",
+      "kind": "text",
+      "x": 5.15,
+      "y": 0.85,
+      "z_index": 11,
+      "scale": 1.0,
+      "rotation": 0.0,
+      "color": "#ecfdf5",
+      "fill_color": "#f8fafc",
+      "fill_opacity": 1.0,
+      "stroke_width": 4.0,
+      "opacity": 1.0,
+      "initially_visible": false,
+      "visible": true,
+      "locked": false,
+      "track_color": "#34d399",
+      "params": {
+        "text": "Class A: 94%",
+        "font_size": 21,
+        "font": ""
+      }
+    },
+    {
+      "id": "nn_title",
+      "name": "Title",
+      "kind": "text",
+      "x": 0.0,
+      "y": 3.25,
+      "z_index": 12,
+      "scale": 1.0,
+      "rotation": 0.0,
+      "color": "#f8fafc",
+      "fill_color": "#f8fafc",
+      "fill_opacity": 1.0,
+      "stroke_width": 4.0,
+      "opacity": 1.0,
+      "initially_visible": false,
+      "visible": true,
+      "locked": false,
+      "track_color": "#a78bfa",
+      "params": {
+        "text": "Neural Network \u2014 Forward Pass",
+        "font_size": 40,
+        "font": ""
+      }
+    }
+  ],
+  "clips": [
+    {
+      "id": "clip_8b290a31",
+      "object_id": "nn_title",
+      "anim_type": "Write",
+      "start_time": 0.2,
+      "duration": 1.0,
+      "rate_func": "smooth",
+      "params": {}
+    },
+    {
+      "id": "clip_d8273539",
+      "object_id": "nn_hin",
+      "anim_type": "FadeIn",
+      "start_time": 0.8,
+      "duration": 0.5,
+      "rate_func": "smooth",
+      "params": {}
+    },
+    {
+      "id": "clip_0185d0e7",
+      "object_id": "nn_hhid",
+      "anim_type": "FadeIn",
+      "start_time": 1.0,
+      "duration": 0.5,
+      "rate_func": "smooth",
+      "params": {}
+    },
+    {
+      "id": "clip_c6081caa",
+      "object_id": "nn_hout",
+      "anim_type": "FadeIn",
+      "start_time": 1.2,
+      "duration": 0.5,
+      "rate_func": "smooth",
+      "params": {}
+    },
+    {
+      "id": "clip_c492f380",
+      "object_id": "nn_i1",
+      "anim_type": "GrowFromCenter",
+      "start_time": 1.3,
+      "duration": 0.5,
+      "rate_func": "smooth",
+      "params": {}
+    },
+    {
+      "id": "clip_0f69f640",
+      "object_id": "nn_i2",
+      "anim_type": "GrowFromCenter",
+      "start_time": 1.5,
+      "duration": 0.5,
+      "rate_func": "smooth",
+      "params": {}
+    },
+    {
+      "id": "clip_0f889363",
+      "object_id": "nn_i3",
+      "anim_type": "GrowFromCenter",
+      "start_time": 1.7,
+      "duration": 0.5,
+      "rate_func": "smooth",
+      "params": {}
+    },
+    {
+      "id": "clip_b3a3d9df",
+      "object_id": "nn_s1",
+      "anim_type": "Create",
+      "start_time": 2.0,
+      "duration": 0.7,
+      "rate_func": "smooth",
+      "params": {}
+    },
+    {
+      "id": "clip_ee9b8e1b",
+      "object_id": "nn_s2",
+      "anim_type": "Create",
+      "start_time": 2.1,
+      "duration": 0.7,
+      "rate_func": "smooth",
+      "params": {}
+    },
+    {
+      "id": "clip_5f1dab8f",
+      "object_id": "nn_s3",
+      "anim_type": "Create",
+      "start_time": 2.2,
+      "duration": 0.7,
+      "rate_func": "smooth",
+      "params": {}
+    },
+    {
+      "id": "clip_deb8fb03",
+      "object_id": "nn_s4",
+      "anim_type": "Create",
+      "start_time": 2.3,
+      "duration": 0.7,
+      "rate_func": "smooth",
+      "params": {}
+    },
+    {
+      "id": "clip_79fe5986",
+      "object_id": "nn_s5",
+      "anim_type": "Create",
+      "start_time": 2.4,
+      "duration": 0.7,
+      "rate_func": "smooth",
+      "params": {}
+    },
+    {
+      "id": "clip_a978744e",
+      "object_id": "nn_h1",
+      "anim_type": "GrowFromCenter",
+      "start_time": 2.5,
+      "duration": 0.5,
+      "rate_func": "smooth",
+      "params": {}
+    },
+    {
+      "id": "clip_81d619e7",
+      "object_id": "nn_h2",
+      "anim_type": "GrowFromCenter",
+      "start_time": 2.65,
+      "duration": 0.5,
+      "rate_func": "smooth",
+      "params": {}
+    },
+    {
+      "id": "clip_bbd0673d",
+      "object_id": "nn_h3",
+      "anim_type": "GrowFromCenter",
+      "start_time": 2.8,
+      "duration": 0.5,
+      "rate_func": "smooth",
+      "params": {}
+    },
+    {
+      "id": "clip_39557a20",
+      "object_id": "nn_h4",
+      "anim_type": "GrowFromCenter",
+      "start_time": 2.95,
+      "duration": 0.5,
+      "rate_func": "smooth",
+      "params": {}
+    },
+    {
+      "id": "clip_1cbba4ee",
+      "object_id": "nn_s6",
+      "anim_type": "Create",
+      "start_time": 3.3,
+      "duration": 0.7,
+      "rate_func": "smooth",
+      "params": {}
+    },
+    {
+      "id": "clip_7d646fdd",
+      "object_id": "nn_s7",
+      "anim_type": "Create",
+      "start_time": 3.4,
+      "duration": 0.7,
+      "rate_func": "smooth",
+      "params": {}
+    },
+    {
+      "id": "clip_15bcd7e9",
+      "object_id": "nn_s8",
+      "anim_type": "Create",
+      "start_time": 3.5,
+      "duration": 0.7,
+      "rate_func": "smooth",
+      "params": {}
+    },
+    {
+      "id": "clip_21bb6b63",
+      "object_id": "nn_o1",
+      "anim_type": "GrowFromCenter",
+      "start_time": 3.9,
+      "duration": 0.5,
+      "rate_func": "smooth",
+      "params": {}
+    },
+    {
+      "id": "clip_4ba980d4",
+      "object_id": "nn_o2",
+      "anim_type": "GrowFromCenter",
+      "start_time": 4.1,
+      "duration": 0.5,
+      "rate_func": "smooth",
+      "params": {}
+    },
+    {
+      "id": "clip_b4388762",
+      "object_id": "nn_p1",
+      "anim_type": "GrowFromCenter",
+      "start_time": 4.7,
+      "duration": 0.4,
+      "rate_func": "smooth",
+      "params": {}
+    },
+    {
+      "id": "clip_363ee85e",
+      "object_id": "nn_p2",
+      "anim_type": "GrowFromCenter",
+      "start_time": 4.85,
+      "duration": 0.4,
+      "rate_func": "smooth",
+      "params": {}
+    },
+    {
+      "id": "clip_5685914e",
+      "object_id": "nn_p3",
+      "anim_type": "GrowFromCenter",
+      "start_time": 5.0,
+      "duration": 0.4,
+      "rate_func": "smooth",
+      "params": {}
+    },
+    {
+      "id": "clip_fe8c3cb1",
+      "object_id": "nn_p1",
+      "anim_type": "MoveTo",
+      "start_time": 5.2,
+      "duration": 1.5,
+      "rate_func": "ease_in_out_cubic",
+      "params": {
+        "target_x": -0.35,
+        "target_y": 1.65
+      }
+    },
+    {
+      "id": "clip_e51e0474",
+      "object_id": "nn_p2",
+      "anim_type": "MoveTo",
+      "start_time": 5.35,
+      "duration": 1.5,
+      "rate_func": "ease_in_out_cubic",
+      "params": {
+        "target_x": -0.35,
+        "target_y": 0.55
+      }
+    },
+    {
+      "id": "clip_870bcbb1",
+      "object_id": "nn_p3",
+      "anim_type": "MoveTo",
+      "start_time": 5.5,
+      "duration": 1.5,
+      "rate_func": "ease_in_out_cubic",
+      "params": {
+        "target_x": -0.35,
+        "target_y": -1.65
+      }
+    },
+    {
+      "id": "clip_95fe37e3",
+      "object_id": "nn_h1",
+      "anim_type": "SetColor",
+      "start_time": 6.8,
+      "duration": 0.6,
+      "rate_func": "smooth",
+      "params": {
+        "color": "#fde047"
+      }
+    },
+    {
+      "id": "clip_c63a9189",
+      "object_id": "nn_h2",
+      "anim_type": "SetColor",
+      "start_time": 6.95,
+      "duration": 0.6,
+      "rate_func": "smooth",
+      "params": {
+        "color": "#38bdf8"
+      }
+    },
+    {
+      "id": "clip_ca40192f",
+      "object_id": "nn_h1",
+      "anim_type": "Indicate",
+      "start_time": 7.4,
+      "duration": 0.7,
+      "rate_func": "smooth",
+      "params": {
+        "color": "#fde047",
+        "scale_factor": 1.22
+      }
+    },
+    {
+      "id": "clip_6fa063c5",
+      "object_id": "nn_h2",
+      "anim_type": "ScaleTo",
+      "start_time": 7.55,
+      "duration": 0.6,
+      "rate_func": "smooth",
+      "params": {
+        "factor": 1.18
+      }
+    },
+    {
+      "id": "clip_a3874c4d",
+      "object_id": "nn_p1",
+      "anim_type": "MoveTo",
+      "start_time": 8.2,
+      "duration": 1.5,
+      "rate_func": "ease_in_out_cubic",
+      "params": {
+        "target_x": 2.95,
+        "target_y": 0.85
+      }
+    },
+    {
+      "id": "clip_2d8425d2",
+      "object_id": "nn_p2",
+      "anim_type": "MoveTo",
+      "start_time": 8.4,
+      "duration": 1.5,
+      "rate_func": "ease_in_out_cubic",
+      "params": {
+        "target_x": 2.95,
+        "target_y": 0.85
+      }
+    },
+    {
+      "id": "clip_b248ec04",
+      "object_id": "nn_p3",
+      "anim_type": "MoveTo",
+      "start_time": 8.6,
+      "duration": 1.5,
+      "rate_func": "ease_in_out_cubic",
+      "params": {
+        "target_x": 2.95,
+        "target_y": -0.85
+      }
+    },
+    {
+      "id": "clip_acedddb6",
+      "object_id": "nn_p1",
+      "anim_type": "ShrinkToCenter",
+      "start_time": 10.1,
+      "duration": 0.45,
+      "rate_func": "smooth",
+      "params": {}
+    },
+    {
+      "id": "clip_a3b2dc88",
+      "object_id": "nn_p2",
+      "anim_type": "ShrinkToCenter",
+      "start_time": 10.2,
+      "duration": 0.45,
+      "rate_func": "smooth",
+      "params": {}
+    },
+    {
+      "id": "clip_a1c5d3c2",
+      "object_id": "nn_p3",
+      "anim_type": "ShrinkToCenter",
+      "start_time": 10.3,
+      "duration": 0.45,
+      "rate_func": "smooth",
+      "params": {}
+    },
+    {
+      "id": "clip_908d479b",
+      "object_id": "nn_o1",
+      "anim_type": "SetColor",
+      "start_time": 10.4,
+      "duration": 0.7,
+      "rate_func": "smooth",
+      "params": {
+        "color": "#34d399"
+      }
+    },
+    {
+      "id": "clip_c1af4dc0",
+      "object_id": "nn_o1",
+      "anim_type": "Flash",
+      "start_time": 11.0,
+      "duration": 0.75,
+      "rate_func": "smooth",
+      "params": {
+        "color": "#34d399"
+      }
+    },
+    {
+      "id": "clip_62e42cc7",
+      "object_id": "nn_o1",
+      "anim_type": "Circumscribe",
+      "start_time": 11.7,
+      "duration": 0.95,
+      "rate_func": "smooth",
+      "params": {
+        "color": "#34d399"
+      }
+    },
+    {
+      "id": "clip_ceb39859",
+      "object_id": "nn_card",
+      "anim_type": "DrawBorderThenFill",
+      "start_time": 11.8,
+      "duration": 0.9,
+      "rate_func": "smooth",
+      "params": {}
+    },
+    {
+      "id": "clip_945ebb8c",
+      "object_id": "nn_ptxt",
+      "anim_type": "Write",
+      "start_time": 12.2,
+      "duration": 0.9,
+      "rate_func": "smooth",
+      "params": {}
+    },
+    {
+      "id": "clip_0af08048",
+      "object_id": "nn_card",
+      "anim_type": "Wiggle",
+      "start_time": 13.2,
+      "duration": 0.8,
+      "rate_func": "smooth",
+      "params": {
+        "scale_value": 1.08
+      }
+    }
+  ]
+}
