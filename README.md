@@ -112,7 +112,7 @@ sudo apt install libcairo2-dev libpango1.0-dev ffmpeg python3-dev
 Clona il repository e installa il pacchetto in modalità editable:
 
 ```bash
-git clone <url-del-tuo-repo>/manim-studio.git
+git clone https://github.com/AndreaCicca/manim-studio.git
 cd manim-studio
 ```
 
